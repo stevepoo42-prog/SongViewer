@@ -8,15 +8,15 @@
   :root { --bg:#1b1b1d; --bar:#262628; --btn:#3a3a3c; --fg:#f2f2f2; --muted:#9a9aa0; --accent:#0a84ff; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:-apple-system,system-ui,sans-serif; overflow:hidden; }
-  #bar { height:52px; display:flex; align-items:center; gap:10px; padding:0 14px; background:var(--bar); border-bottom:1px solid #000; }
+  #bar { height:52px; display:flex; align-items:center; gap:10px; padding:0 14px; background:var(--bar); border-bottom:1px solid #000; position:relative; z-index:10; }   /* the menus stay on top, whatever the preview size */
   #bar .title { font-weight:700; margin-right:6px; white-space:nowrap; }
   #bar .spacer { flex:1; }
   #info { color:var(--muted); font-size:13px; white-space:nowrap; }
   select, button { font:inherit; font-size:14px; color:var(--fg); background:var(--btn); border:0; border-radius:8px; padding:7px 11px; }
   button:hover, select:hover { filter:brightness(1.2); }
   button.primary { background:var(--accent); }
-  #stage { position:absolute; top:52px; left:0; right:0; bottom:30px; display:flex; align-items:center; justify-content:center; }
-  #scaler { transform-origin:center center; }
+  #stage { position:absolute; top:52px; left:0; right:0; bottom:30px; display:flex; align-items:safe center; justify-content:safe center; overflow:auto; }   /* too big for the window: scroll, don't spill */
+  #scaler { transform-origin:center center; flex-shrink:0; }
   #device { background:#050505; border:14px solid #0b0b0c; border-radius:46px; box-shadow:0 0 0 2px #3a3a3e, 0 24px 60px rgba(0,0,0,.65); overflow:hidden; position:relative; }
   #device iframe { display:block; border:0; background:#000; border-radius:30px; }
   #hint { position:absolute; left:0; right:0; bottom:0; height:30px; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12.5px; }
@@ -42,6 +42,7 @@
 'use strict';
 const DEVICES = [
   { id: 'ipad11',  name: 'iPad 11″ / Air',     w: 834,  h: 1194 },
+  { id: 'air13',   name: 'iPad Air 13″ (2026)', w: 1024, h: 1366 },
   { id: 'ipad13',  name: 'iPad Pro 13″',       w: 1032, h: 1376 },
   { id: 'ipad129', name: 'iPad Pro 12.9″',     w: 1024, h: 1366 },
   { id: 'ipad102', name: 'iPad 10.2″',         w: 810,  h: 1080 },
