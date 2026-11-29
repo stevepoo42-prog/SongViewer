@@ -226,6 +226,7 @@
   </div>
   <div class="row" style="margin-top:8px"><button id="editDetails">Edit title &amp; artist…</button></div>
   <div class="row" style="margin-top:8px"><button id="exportRtf">Export song to edit (rich text)…</button></div>
+  <div class="row" style="margin-top:8px"><button id="exportPdf">Export song to PDF…</button></div>
   <div class="row" style="margin-top:14px"><button id="previewIpad" hidden>Preview as iPad (on this computer)</button><button id="reloadApp">Reload latest version</button></div>
   <p class="info" id="verInfo" style="white-space:pre-line"></p>
   </section>
@@ -1401,7 +1402,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v30 · 29 Nov';   // bump on every commit
+const APP_VERSION = 'v31 · 29 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 $('reloadApp').onclick = async () => {
@@ -1700,13 +1701,23 @@ function buildPDF(pages, title) {                             // pages: [{ w, h,
   return u8;
 }
 
+/* PDF colours. "white": darker shades that read on paper. "screen": the app's own colours on black. "mono": black only. */
+const PDF_THEMES = {
+  white:  { bg: null, fg: '000000', chord: 'c0151b', muted: '595959', section: '0369a1', intro: '6d28d9', verse: '0369a1', chorus: '15803d', bridge: 'be185d', solo: '0f766e', outro: 'c2410c', instrumental: '92580a', link: '5f6b0a' },
+  screen: { bg: '000000', fg: 'f2f2f2', chord: 'ffd24a', muted: '8a8a8e', section: '6cc4ff', intro: 'b794ff', verse: '6cc4ff', chorus: '5ee07a', bridge: 'ff7ad9', solo: '4fe3d5', outro: 'ff8a7a', instrumental: 'ffb347', link: 'c8d65a' },
+  mono:   { bg: null, fg: '000000', chord: '000000', muted: '595959', section: '000000' }
+};
+const pdfTheme = opt => PDF_THEMES[opt.colour] || PDF_THEMES.white;
+const pdfRgb = hex => [0, 2, 4].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ') + ' rg';
+const pdfInk = (hex, theme, op) => pdfRgb(hex) + ' ' + op + ' ' + pdfRgb(theme.fg);   // one coloured item, then back to the text colour
+
 function pdfBlocks(rows, fs, maxCols, showCh) {               // rows from layoutSong -> blocks with a height, ready to place on a page
   const lead = fs * PDF.LEAD, blocks = [];
   const group = (lines, cont) => blocks.push({ kind: 'group', lines, w: Math.max(0, ...lines.map(sg => sg.reduce((a, x) => a + x.t.length, 0))), h: lines.length * lead + fs * (cont ? 0.04 : 0.34), top: fs * (cont ? 0.04 : 0.34) });
   for (const r of rows) {
     if (r.k === 'blank') { blocks.push({ kind: 'blank', blank: true, h: lead * 0.55 }); continue; }
     if (r.k === 'note') { blocks.push({ kind: 'note', h: fs * 1.25, text: pdfPlain(r.s) }); continue; }
-    if (r.k === 'section') { blocks.push({ kind: 'section', keep: true, h: fs * 0.55 + fs * 1.15, text: pdfPlain(r.s).replace(/:\s*$/, '').toUpperCase() }); continue; }
+    if (r.k === 'section') { blocks.push({ kind: 'section', sec: r.sec, keep: true, h: fs * 0.55 + fs * 1.15, text: pdfPlain(r.s).replace(/:\s*$/, '').toUpperCase() }); continue; }
     if (r.lines.length === 1 && r.lines[0].t === 'inline') {  // [G]word style: chords above the words, wrapped like any other line
       let ch = '', ly = '';
       for (const g of r.lines[0].segs) { if (g.c && showCh) { const col = Math.max(ly.length, ch ? ch.length + 1 : 0); ch = ch.padEnd(col) + g.c; } ly += g.l; }
@@ -1738,7 +1749,7 @@ function pdfPaginate(blocks, firstAvail, nextAvail) {
   return pages;
 }
 function pdfSong(song, shiftN, opt, paper, capo) {                  // -> { pages: [{ ops }], fs }
-  const W = paper.w - 2 * PDF.mx, H = paper.h;
+  const W = paper.w - 2 * PDF.mx, H = paper.h, theme = pdfTheme(opt);
   const tryFs = f => {
     const maxCols = Math.floor(W / (PDF.CW * f));
     const L = layoutSong(song, shiftN, { maxCols, showCh: opt.chords, join: opt.join, wrap: true, capo });
@@ -1771,11 +1782,11 @@ function pdfSong(song, shiftN, opt, paper, capo) {                  // -> { page
     }
     for (const { b, y } of items) {
       const yt = bodyTop + y;
-      if (b.kind === 'note') ops.push('0.35 g ' + pdfOp('F5', fs * 0.92, x0, yt + fs * 1.0, H, b.text) + ' 0 g');
-      else if (b.kind === 'section') ops.push(pdfOp('F3', fs * 0.92, x0, yt + fs * 0.55 + fs * 0.9, H, b.text));
+      if (b.kind === 'note') ops.push(pdfInk(theme.muted, theme, pdfOp('F5', fs * 0.92, x0, yt + fs * 1.0, H, b.text)));
+      else if (b.kind === 'section') ops.push(pdfInk(theme[b.sec] || theme.section, theme, pdfOp('F3', fs * 0.92, x0, yt + fs * 0.55 + fs * 0.9, H, b.text)));
       else if (b.kind === 'group') b.lines.forEach((segs, k) => {
         let x = x0; const base = yt + b.top + k * lead + fs * 0.92;
-        segs.forEach(sg => { ops.push(pdfOp(sg.f, fs, x, base, H, sg.t)); x += PDF.CW * fs * sg.t.length; });
+        segs.forEach(sg => { const op = pdfOp(sg.f, fs, x, base, H, sg.t); ops.push(sg.f === 'F2' ? pdfInk(theme.chord, theme, op) : op); x += PDF.CW * fs * sg.t.length; });
       });
     }
     return { ops };
@@ -1826,7 +1837,7 @@ function buildListsPDF(lists, opt) {
     sec.built.forEach(b => b.pages.forEach(pg => out.push({ pg, name: sec.lst.name })));
   });
   const pages = out.map((o, i) => {                           // footer: list name on the left, page number on the right
-    const ops = o.pg.ops.slice();
+    const theme = pdfTheme(opt), ops = [(theme.bg ? pdfRgb(theme.bg) + ' 0 0 ' + paper.w + ' ' + paper.h + ' re f ' : '') + pdfRgb(theme.fg), ...o.pg.ops];
     ops.push(pdfOp('F4', 8.5, PDF.mx, paper.h - PDF.bottom + 20, paper.h, pdfPlain(o.name)));
     const num = String(i + 1); ops.push(pdfOp('F4', 8.5, paper.w - PDF.mx - num.length * 4.8, paper.h - PDF.bottom + 20, paper.h, num));
     return { w: paper.w, h: paper.h, ops };
@@ -1834,28 +1845,37 @@ function buildListsPDF(lists, opt) {
   return { bytes: buildPDF(pages, lists.length === 1 ? lists[0].name : lists.length + ' sets'), pages: pages.length, songs: secs.reduce((a, s) => a + s.songs.length, 0) };
 }
 
-const PDF_DEFAULTS = { paper: /^en-(US|CA)|^es-MX/.test(navigator.language || '') ? 'letter' : 'a4', fit: true, size: 11, cover: true, chords: true, join: false };
+const PDF_DEFAULTS = { paper: /^en-(US|CA)|^es-MX/.test(navigator.language || '') ? 'letter' : 'a4', fit: true, size: 11, cover: true, chords: true, join: false, colour: 'white' };
 function pdfOptions() { try { return { ...PDF_DEFAULTS, ...JSON.parse(localStorage.getItem('sv.pdfopt') || '{}') }; } catch (e) { return { ...PDF_DEFAULTS }; } }
-function printLists(lists) {                                  // lists: [{ name, ids }]
+function printLists(lists, single) {                          // lists: [{ name, ids }]; single: just one song, no set list page
   const real = lists.filter(l => l && l.ids.some(songById));
   if (!real.length) { toast('Nothing to print'); return; }
   const opt = pdfOptions();
   dialog((box, close) => {
     box.appendChild(mk('h3', '', 'Make a PDF'));
-    box.appendChild(mk('p', 'info', real.map(l => '“' + l.name + '” (' + l.ids.filter(songById).length + ' songs)').join(', ') + '. Each song starts on its own page, in the key you have it set to.'));
+    box.appendChild(mk('p', 'info', single ? '“' + real[0].name + '”, in the key you have it set to.'
+      : real.map(l => '“' + l.name + '” (' + l.ids.filter(songById).length + ' songs)').join(', ') + '. Each song starts on its own page, in the key you have it set to.'));
     const sel = document.createElement('select'); sel.add(new Option('Paper: A4', 'a4')); sel.add(new Option('Paper: Letter', 'letter')); sel.value = opt.paper; box.appendChild(sel);
+    const col = document.createElement('select'); col.setAttribute('aria-label', 'Colours');
+    [['Colour on white paper', 'white'], ['As on screen (black background)', 'screen'], ['Black and white', 'mono']].forEach(([l, v]) => col.add(new Option(l, v)));
+    col.value = PDF_THEMES[opt.colour] ? opt.colour : 'white'; col.onchange = () => { opt.colour = col.value; }; box.appendChild(col);
     const check = (label, key) => { const l = mk('label', 'pdfopt'), c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!opt[key]; c.onchange = () => { opt[key] = c.checked; }; l.append(c, mk('span', '', label)); box.appendChild(l); };
-    check('Fit each song to one page', 'fit'); check('Include a set list page', 'cover'); check('Show chords', 'chords'); check('Join short lines (saves space)', 'join');
+    check(single ? 'Fit to one page' : 'Fit each song to one page', 'fit'); if (!single) check('Include a set list page', 'cover'); check('Show chords', 'chords'); check('Join short lines (saves space)', 'join');
     const row = mk('div', 'row');
     row.append(btn('Cancel', () => close(null)), btn('Make PDF', () => close(true), 'primary')); box.appendChild(row);
     box.dataset.ok = '1'; sel.onchange = () => { opt.paper = sel.value; };
   }).then(async ok => {
     if (!ok) return;
     try { localStorage.setItem('sv.pdfopt', JSON.stringify(opt)); } catch (e) {}
-    const r = buildListsPDF(real, opt);
+    const r = buildListsPDF(real, single ? { ...opt, cover: false } : opt);
     const base = (real.length === 1 ? real[0].name : real.length + ' sets').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'songs';
     if (await shareFile(base + '.pdf', r.bytes, 'application/pdf')) toast('PDF ready · ' + r.pages + ' page' + (r.pages === 1 ? '' : 's'));
   });
+}
+
+function printSong(id) {
+  const e = songById(id); if (!e) { toast('No song open'); return; }
+  printLists([{ name: songTitle(e), ids: [id] }], true);
 }
 
 /* ---------- UI wiring ---------- */
@@ -2007,6 +2027,7 @@ $('openLib').onclick = openLib; $('openLib0').onclick = openLib; $('libClose').o
 document.querySelectorAll('#libTabs button').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
 $('editDetails').onclick = () => { closePanel(); editDetails(curId); };
 $('exportRtf').onclick = () => { closePanel(); exportSongRtf(curId); };
+$('exportPdf').onclick = () => { closePanel(); printSong(curId); };
 $('prevSong').onclick = () => stepSong(-1); $('nextSong').onclick = () => stepSong(1);
 $('file').addEventListener('change', async e => { await addFiles([...e.target.files]); e.target.value = ''; });
 // hardware keyboard / Bluetooth pedal friendly: arrows change key, Escape closes
