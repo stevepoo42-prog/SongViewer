@@ -762,7 +762,20 @@ function setShift(n) {
 }
 
 /* ---------- Library / persistence ---------- */
-function saveLib() { try { localStorage.setItem('sv.lib', JSON.stringify(library)); localStorage.setItem('sv.cur', curId || ''); } catch (e) {} }
+let saveWarned = false;
+function saveFailed() {                               // say so once, while a backup can still be made from what is in memory
+  if (saveWarned) return; saveWarned = true;
+  dialog((box, close) => {
+    box.appendChild(mk('h3', '', 'Changes are not being saved'));
+    box.appendChild(mk('p', 'info', 'The storage for this app is full or blocked, so recent changes may be lost when it closes. Export a backup now.'));
+    box.appendChild(btn('Export backup…', () => { close(); exportBackup(); }, 'primary'));
+    box.appendChild(btn('Close', () => close()));
+  });
+}
+function saveLib() {
+  try { localStorage.setItem('sv.lib', JSON.stringify(library)); localStorage.setItem('sv.cur', curId || ''); saveWarned = false; }
+  catch (e) { saveFailed(); }
+}
 function loadLib() {
   try { library = JSON.parse(localStorage.getItem('sv.lib') || '[]'); curId = localStorage.getItem('sv.cur') || null; } catch (e) { library = []; }
 }
@@ -787,18 +800,19 @@ function expandSongFile(name, text) {
 async function addFiles(files) {
   let n = 0, reopen = false;
   for (const f of files) {
-    let text = await f.text();
+    let text = await f.text(), name = f.name;
+    if (/^\{\\rtf/.test(text)) { text = rtfToText(text); name = name.replace(/\.rtf$/i, '.txt'); }   // never store the formatting codes
     if (EDIT_RE.test(f.name)) {                              // an exported song coming back: replace it, keeping its key, books and sets
-      if (/^\{\\rtf/.test(text)) text = rtfToText(text);
       if (!text.trim()) continue;
       const ex = entryFor(f.name);
       if (ex) { ex.text = text; reopen = reopen || ex.id === curId; }
       else library.push({ id: 's' + Date.now() + Math.random().toString(36).slice(2, 6), name: editedTitle(f.name) + '.txt', text, shift: 0 });
       n++; continue;
     }
-    for (const part of expandSongFile(f.name, text)) {
+    if (!text.trim()) continue;
+    for (const part of expandSongFile(name, text)) {
       const ex = library.find(s => s.name === part.name);
-      if (ex) ex.text = part.text;
+      if (ex) { ex.text = part.text; reopen = reopen || ex.id === curId; }
       else library.push({ id: 's' + Date.now() + Math.random().toString(36).slice(2, 6), name: part.name, text: part.text, shift: 0 });
       n++;
     }
@@ -823,7 +837,7 @@ const mk = (tag, cls, txt) => { const d = document.createElement(tag); if (cls) 
 const btn = (label, fn, cls) => { const b = mk('button', cls, label); b.onclick = fn; return b; };
 
 function saveBS() {
-  try { localStorage.setItem('sv.books', JSON.stringify(books)); localStorage.setItem('sv.sets', JSON.stringify(sets)); localStorage.setItem('sv.ctx', JSON.stringify(ctx)); } catch (e) {}
+  try { localStorage.setItem('sv.books', JSON.stringify(books)); localStorage.setItem('sv.sets', JSON.stringify(sets)); localStorage.setItem('sv.ctx', JSON.stringify(ctx)); } catch (e) { saveFailed(); }
 }
 function loadBS() {
   try {
@@ -1051,7 +1065,7 @@ async function editDetails(id, fresh) {
 }
 
 /* --- export a song to rich text, tweak it, bring it back --- */
-const EDIT_RE = /\s-\sedit(?:[ -]?\(?\d+\)?)?\.(?:rtf|rtfd|docx?|txt)$/i;        // "Song - edit.rtf" is a song coming back
+const EDIT_RE = /\s-\sedit(?:[ -]?\(?\d+\)?)?(?: copy(?: \d+)?)?\.(?:rtf|rtfd|docx?|txt)$/i;        // "Song - edit.rtf" is a song coming back
 const editedTitle = name => name.replace(EDIT_RE, '').normalize('NFC');   // macOS may spell "é" in a file name as two characters
 const entryFor = name => library.find(EDIT_RE.test(name) ? s => songTitle(s).normalize('NFC') === editedTitle(name) : s => s.name === name);
 function textToRtf(text) {                                     // fixed-width font, so chords stay over their words
@@ -1453,7 +1467,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v35 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v36 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
@@ -1976,7 +1990,7 @@ const DEF0 = { fs: 26, lh: 1, fit: false, join: true, nochords: false, spd: 12, 
 let defaults = { ...DEF0 };       // used by songs that have no settings of their own
 let prefs = {};                   // { songId: { fs, lh, fit, join, nochords } } - only what you changed for that song
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { saveFailed(); } };
 function loadPrefs() {
   try { prefs = JSON.parse(lsGet('sv.prefs') || '{}') || {}; } catch (e) { prefs = {}; }
   try {
@@ -2100,12 +2114,18 @@ $('editDetails').onclick = () => { closePanel(); editDetails(curId); };
 $('exportRtf').onclick = () => { closePanel(); exportSongRtf(curId); };
 $('exportPdf').onclick = () => { closePanel(); printSong(curId); };
 $('prevSong').onclick = () => stepSong(-1); $('nextSong').onclick = () => stepSong(1);
-$('file').addEventListener('change', async e => { await addFiles([...e.target.files]); e.target.value = ''; });
+$('file').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; await (HOST ? handleFiles(fs) : addFiles(fs)); });   // the Mac app cleans documents
 // hardware keyboard / Bluetooth pedal friendly: arrows change key, Escape closes
 document.addEventListener('keydown', e => {
   const ae = document.activeElement || {};
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.type !== 'checkbox') return;
   if (!$('qrBox').hidden || !$('rcvBox').hidden) { if (e.key === 'Escape') { stopBroadcast(); stopReceive(); } return; }
+  const dlg = [...document.querySelectorAll('.dlg')].pop();
+  if (dlg) {                                                   // nothing behind an open dialog moves
+    if (e.key === 'Escape') dlg.click();                       // the same as tapping outside it: cancel
+    else if (/^(Arrow|Page)/.test(e.key) || (e.key === ' ' && !/^(BUTTON|INPUT)$/.test(ae.tagName))) e.preventDefault();
+    return;
+  }
   if (lib.open) { if (e.key === 'Escape') closeLib(); return; }
   if (document.body.classList.contains('open')) { if (e.key === 'Escape') closePanel(); return; }
   if (ae.tagName === 'BUTTON' && ae.blur) ae.blur();           // so Space/Enter never click a leftover button

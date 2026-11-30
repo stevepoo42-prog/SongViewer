@@ -11,11 +11,12 @@ ChordClean and **ChordPro** files.
 - A heading is a section word with only a label after it (`Verse 2`, `Chorus x2`, `Outro - fade`, `[Bridge]`, `Solo:`); a lyric that merely starts with one stays a lyric
 - **Reload latest version** replaces the saved copy only once the new files have all downloaded, so tapping it offline is harmless
 - **Edit title & artist** from the controls; the Mac app asks for them straight after Clean Clipboard. They are saved in the song as `{title:}` / `{artist:}`
-- **Export song to edit (rich text)** saves `Song - edit.rtf`. Change it in TextEdit, Pages or Word, keep the name, and add it back: it replaces that song and keeps its key, books and sets
+- **Export song to edit (rich text)** saves `Song - edit.rtf`. Change it in TextEdit, Pages or Word, keep the name, and add it back (a Finder copy, `Song - edit copy.rtf`, works too): it replaces that song and keeps its key, books and sets. Any other rich-text file added as a song is turned into plain text
 - **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white. In the Mac app, saving one song's PDF opens its StemFetch song folder when there is one
 - Section colours (Intro, Verse, Chorus, Bridge, Solo, Outro); chords always yellow
 - Auto-fit to the screen, long lines wrap onto a ` - ` line, short lines can be joined; text size, spacing and the rest are remembered per song
-- Hands-free: auto-scroll, edge taps, pedal keys
+- Hands-free: auto-scroll, edge taps, pedal keys (ignored while a dialog is open)
+- A warning appears if the device stops saving changes (storage full or blocked)
 - Backup and restore; share sets by AirDrop or as an animated QR code (works offline); print sets or books as PDF
 - On a Mac the same app opens in an iPad-shaped preview, and ChordClean.app hosts it in a native window
 
