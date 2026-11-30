@@ -78,7 +78,10 @@ if (navigator.standalone && Math.min(screen.width, screen.height) >= 700) docume
 
   /* Invisible tap zone in the top-right corner + small hint icon */
   html,body { touch-action:manipulation; }
-  #ver { position:fixed; top:calc(var(--safetop) + 3px); right:10px; z-index:21; font-size:11px; color:rgba(255,255,255,.3); pointer-events:none; letter-spacing:.02em; }
+  #ver { position:fixed; top:calc(var(--safetop) + 3px); right:10px; z-index:21; font-size:11px; color:rgba(255,255,255,.55); pointer-events:none; letter-spacing:.02em; }
+  /* Home Screen iPad: the version sits level with the title (any higher is still blurred), and the list button moves below it. */
+  :root.homeipad #ver { top:calc(var(--safetop) + 14px); }
+  :root.homeipad #listBtn { top:calc(var(--safetop) + 32px); }
   .edge { position:fixed; bottom:0; top:calc(var(--safetop) + 56px); width:14vw; max-width:180px; z-index:15; }
   #edgeL { left:0; } #edgeR { right:0; }
   .edge.flash { background:rgba(255,255,255,.10); }
@@ -1643,7 +1646,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v43 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v44 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
