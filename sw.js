@@ -14,6 +14,22 @@ self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
   self.clients.claim();
 });
+// "Reload latest version": download every file afresh, and replace the saved copies only if all of them arrive.
+self.addEventListener('message', e => {
+  if (e.data !== 'refresh') return;
+  e.waitUntil((async () => {
+    try {
+      const got = await Promise.all(SHELL.map(async url => {
+        const r = await fetch(url, { cache: 'reload' });
+        if (!r.ok || r.redirected) throw new Error('bad response');     // e.g. a Wi-Fi sign-in page
+        return [url, r];
+      }));
+      const cache = await caches.open(CACHE);
+      for (const [url, r] of got) await cache.put(url, r);
+      e.ports[0].postMessage(true);
+    } catch (err) { e.ports[0].postMessage(false); }
+  })());
+});
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith((async () => {

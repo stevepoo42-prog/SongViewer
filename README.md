@@ -7,10 +7,12 @@ ChordClean and **ChordPro** files.
 - **Songs, Books and Sets** (Library): add files from the Files app, build books (subsets) and sets (ordered lists), step through a set with the
   screen edges or a pedal
 - Chords above the lyrics, inline `[G]word` (ChordPro), or at the end of the line `[C], [C], [F], [F]`; tap near the top for the controls and pick a
-  key: all chords transpose (flats/sharps chosen to suit the key)
+  key: all chords transpose. In the original key chords show as written; in other keys a borrowed chord keeps its place (B♭ in C becomes C in D)
+- A heading is a section word with only a label after it (`Verse 2`, `Chorus x2`, `Outro - fade`, `[Bridge]`, `Solo:`); a lyric that merely starts with one stays a lyric
+- **Reload latest version** replaces the saved copy only once the new files have all downloaded, so tapping it offline is harmless
 - **Edit title & artist** from the controls; the Mac app asks for them straight after Clean Clipboard. They are saved in the song as `{title:}` / `{artist:}`
 - **Export song to edit (rich text)** saves `Song - edit.rtf`. Change it in TextEdit, Pages or Word, keep the name, and add it back: it replaces that song and keeps its key, books and sets
-- **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white
+- **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white. In the Mac app, saving one song's PDF opens its StemFetch song folder when there is one
 - Section colours (Intro, Verse, Chorus, Bridge, Solo, Outro); chords always yellow
 - Auto-fit to the screen, long lines wrap onto a ` - ` line, short lines can be joined; text size, spacing and the rest are remembered per song
 - Hands-free: auto-scroll, edge taps, pedal keys

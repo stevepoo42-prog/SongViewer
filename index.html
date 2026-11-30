@@ -250,19 +250,46 @@ const FLAT_MAJORS = new Set([1,3,5,8,10]);
 const CHORD_RE = /^([A-G])([#b]?)((?:maj|min|mi|m|M|dim|aug|sus|add|alt|ø|°|\+|-|\d|#|b|\(|\)|,)*)(?:\/([A-G])([#b]?))?$/;
 const noteIndex = (l, acc) => (SHARP.indexOf(l) + (acc === '#' ? 1 : acc === 'b' ? -1 : 0) + 12) % 12;
 
-function transposeChord(tok, shift, flats) {
+/* One note moved by "shift" semitones. The letter moves with the key, so a borrowed chord stays what it was:
+   Bb in C becomes C in D and Db in Eb. Double sharps/flats and E#, B#, Cb, Fb are written the simple way. */
+const LETTERS = 'CDEFGAB';
+function transposeNote(letter, acc, shift, spell) {
+  const pitch = (noteIndex(letter, acc) + shift) % 12;
+  const to = LETTERS[(LETTERS.indexOf(letter) + spell.step) % 7];
+  const diff = (pitch - SHARP.indexOf(to) + 18) % 12 - 6;
+  if (diff === 0) return to;
+  if (diff === 1 && !'EB'.includes(to)) return to + '#';
+  if (diff === -1 && !'CF'.includes(to)) return to + 'b';
+  return (spell.flats ? FLAT : SHARP)[pitch];
+}
+
+function transposeChord(tok, shift, spell) {
+  if (!shift) return tok;                                    // the original key: exactly as written
   const stars = /\*+$/.exec(tok); if (stars) tok = tok.slice(0, -stars[0].length);
   const m = CHORD_RE.exec(tok);
   if (!m) return tok + (stars ? stars[0] : '');
-  const names = flats ? FLAT : SHARP;
-  let out = names[(noteIndex(m[1], m[2]) + shift) % 12] + m[3];
-  if (m[4]) out += '/' + names[(noteIndex(m[4], m[5]) + shift) % 12];
+  let out = transposeNote(m[1], m[2], shift, spell) + m[3];
+  if (m[4]) out += '/' + transposeNote(m[4], m[5], shift, spell);
   return out + (stars ? stars[0] : '');
 }
 
 /* ---------- Parsing ---------- */
 const SECTION_LEAD_RE = /^\s*((?:intro|verse|chorus|pre[- ]?chorus|bridge|outro|tag|instrumental|solo|interlude|refrain|ending|turnaround|coda|vamp|break|link)(?![a-z])\s*\d*)\s*(?::\s*(\S.*)|(?=\[)(\S.*))$/i;
-const SECTION_RE = /^\s*[\[(]?\s*(intro|verse|chorus|pre[- ]?chorus|bridge|outro|tag|instrumental|solo|interlude|refrain|ending|turnaround|coda|vamp|break|link)(?![a-z])[^\]\)]*[\])]?\s*:?\s*$/i;
+/* A heading is a section word with nothing but a label after it ("Verse 2", "Chorus x2", "Outro - fade", "[Bridge]",
+   "Solo:"). A lyric that merely starts with one ("Break on through", "Tag along with me") stays a lyric. */
+const SECTION_RE = /^\s*[\[(]?\s*(?:intro|verse|chorus|pre[- ]?chorus|bridge|outro|tag|instrumental|solo|interlude|refrain|ending|turnaround|coda|vamp|break|link)(?![a-z])/i;
+const LABEL_WORD_RE = /^(?:\d+[a-d]?|[a-d]|[ivx]+|x\d+|\d+x|one|two|three|four|five|six|and|to|fade|out|repeat|reprise|twice|times|only|half|double|time|quiet|soft|loud|big|last|final|end|section|part|chords?|riff|guitar|piano|keys|organ|sax|harmonica|fiddle|drums?|bass|vocals?|acapella|intro|verse|chorus|bridge|outro|solo|instrumental|break|interlude|tag)$/i;
+function isSection(line) {
+  const t = line.trim(), m = SECTION_RE.exec(t);
+  if (!m) return false;
+  if (/^\[[^\]]*\]\s*:?$|^\([^)]*\)\s*:?$/.test(t)) return true;      // the whole line in brackets
+  if (/:$/.test(t) && t.length <= 40) return true;
+  const rest = t.slice(m[0].length)
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')                           // a note in brackets
+    .replace(/(?:\s[-–—]|[–—:]).*$/, '')                             // " - anything"
+    .replace(/\bover\s+(?:the\s+)?(?=intro|verse|chorus|bridge|outro)/i, '');
+  return rest.split(/[\s,.&\/+*|()\[\]-]+/).filter(Boolean).every(w => LABEL_WORD_RE.test(w));
+}
 const KEYLINE_RE = /^\s*(?:key\s*(?:of)?\s*[:\-]?\s*)([A-G][#b]?)(m(?!aj)(?:in)?)?\s*$/i;
 
 // "Word-document" style: the lyric comes first and its chords follow at the end of the same line, in brackets,
@@ -360,14 +387,14 @@ function parseSong(name, text) {
     if (cp && !song.capo) { song.capo = ('Capo ' + cp[1]).trim(); continue; }
 
     const sl = SECTION_LEAD_RE.exec(line);                   // "Outro: [D], [D]" / "Outro [A]": label, then the music on the same line
-    if (sl && !SECTION_RE.test(line)) {
+    if (sl && !isSection(line)) {
       song.lines.push({ t: 'section', s: sl[1].replace(/([a-z])(\d)/i, '$1 $2').trim() });
       line = sl[2] || sl[3];
     }
 
     const tr = splitTrail(line);
     if (tr && !isChordLine(line)) { song.lines.push({ t: 'trail', lead: tr.lead, cl: tr.cl }); continue; }
-    if (SECTION_RE.test(line)) { song.lines.push({ t: 'section', s: line.replace(/[\[\]():]/g, '').trim().replace(/([a-z])(\d)/i, '$1 $2') }); continue; }
+    if (isSection(line)) { song.lines.push({ t: 'section', s: line.replace(/[\[\]():]/g, '').trim().replace(/([a-z])(\d)/i, '$1 $2') }); continue; }
 
     if (isChordLine(line)) { song.lines.push({ t: 'chords', s: line.replace(/\[([^\]]*)\]/g, (m, c) => c + '  ').replace(/\s+$/, '') }); continue; }
 
@@ -381,7 +408,7 @@ function parseSong(name, text) {
       continue;
     }
 
-    if (sawTitle && !song.artist && !song.lines.length && !isChordLine(line) && !SECTION_RE.test(line) && !/\[[A-G]/.test(line) && i > 0 && i === titleIdx + 1) { song.artist = line.trim(); song.artistLine = i; continue; }
+    if (sawTitle && !song.artist && !song.lines.length && !isChordLine(line) && !isSection(line) && !/\[[A-G]/.test(line) && i > 0 && i === titleIdx + 1) { song.artist = line.trim(); song.artistLine = i; continue; }
     // first plain line = title (if no directive gave one), second plain line directly after = artist
     if (!sawTitle && !song.lines.some(l => l.t !== 'blank')) { song.title = line.trim().replace(/\s+chords?$/i, ''); sawTitle = true; titleIdx = song.titleLine = i; continue; }
     song.lines.push({ t: 'lyric', s: line.replace(/\s+$/, '') });
@@ -422,11 +449,18 @@ function flatsFor(song, sh) {
   return FLAT_MAJORS.has(maj);
 }
 
-function transposeChordLine(s, sh, flats) {
+function spellFor(song, sh) {                              // how far the note letters move, and sharps or flats for the awkward ones
+  const flats = flatsFor(song, sh);
+  const to = (flats ? FLAT : SHARP)[(noteIndex(song.key[0], song.key[1] || '') + sh) % 12];
+  return { flats, step: (LETTERS.indexOf(to[0]) - LETTERS.indexOf(song.key[0]) + 7) % 7 };
+}
+const writtenKey = song => song.key + (song.minor ? 'm' : '');
+
+function transposeChordLine(s, sh, spell) {
   let out = '';
   const re = /\S+/g; let m;
   while ((m = re.exec(s))) {
-    const t = transposeChord(m[0], sh, flats);
+    const t = transposeChord(m[0], sh, spell);
     if (out.length < m.index) out += ' '.repeat(m.index - out.length);
     else if (out.length && out[out.length - 1] !== ' ') out += ' ';
     out += t;
@@ -544,10 +578,10 @@ function layoutSong(song, shiftN, o) {
   const { maxCols, showCh, join, wrap } = o;
   const keep = !!o.capo && shiftN !== 0;                       // "capo follows key": the chord shapes stay as written and the capo number moves instead
   const cs = keep ? 0 : shiftN;                                // the shift applied to the chords themselves
-  const flats = flatsFor(song, cs), keyFlats = flatsFor(song, shiftN);
-  const nowKey = keyLabel((noteIndex(song.key[0], song.key[1] || '') + shiftN) % 12, song.minor, keyFlats);
+  const spell = spellFor(song, cs), keyFlats = flatsFor(song, shiftN);
+  const nowKey = shiftN ? keyLabel((noteIndex(song.key[0], song.key[1] || '') + shiftN) % 12, song.minor, keyFlats) : writtenKey(song);
   const capoTxt = keep ? (((+((/\d+/.exec(song.capo || '') || [0])[0]) + shiftN) % 12 + 12) % 12 ? 'Capo ' + (((+((/\d+/.exec(song.capo || '') || [0])[0]) + shiftN) % 12 + 12) % 12) : '') : (song.capo || '');
-  const origKey = keyLabel(noteIndex(song.key[0], song.key[1] || ''), song.minor, flatsFor(song, 0));
+  const origKey = writtenKey(song);
   const head = { title: song.title, artist: song.artist || '', capo: capoTxt, tempo: song.tempo || '', key: nowKey, origKey,
     meta: [song.artist, capoTxt, song.tempo ? 'Tempo ' + song.tempo : '', 'Key: ' + nowKey + (shiftN ? '  (original ' + origKey + ')' : '')].filter(Boolean).join('  ·  ') };
 
@@ -556,13 +590,13 @@ function layoutSong(song, shiftN, o) {
   const flushPend = () => { if (pend != null) { items.push({ k: 'unit', t: 'chordonly', c: pend, s: '' }); pend = null; } };
   for (const l of song.lines) {
     if (l.t === 'blank' || l.t === 'section') { flushPend(); items.push({ k: l.t, s: l.s }); }
-    else if (l.t === 'chords') { flushPend(); pend = transposeChordLine(l.s, cs, flats); }
+    else if (l.t === 'chords') { flushPend(); pend = transposeChordLine(l.s, cs, spell); }
     else if (l.t === 'lyric') { items.push({ k: 'unit', t: 'lyric', c: pend, s: l.s }); pend = null; }
     else if (l.t === 'note') { flushPend(); items.push({ k: 'note', s: l.s }); }
     else if (l.t === 'endsec') { flushPend(); items.push({ k: 'endsec' }); }
     else if (l.t === 'verb') { flushPend(); items.push({ k: 'unit', t: 'verb', s: l.s }); }
-    else if (l.t === 'trail') { flushPend(); items.push({ k: 'unit', t: 'trail', lead: l.lead, cl: l.cl.replace(/\[([^\]]*)\]/g, (m, c) => CHORD_RE.test(c) ? transposeChord(c, cs, flats) : m) }); }      // chords shown without the [ ] (they are only there so other apps can find them)
-    else { items.push({ k: 'unit', t: 'inline', segs: l.segs.map(g => ({ c: g.c ? transposeChord(g.c, cs, flats) : '', l: g.l })) }); pend = null; }
+    else if (l.t === 'trail') { flushPend(); items.push({ k: 'unit', t: 'trail', lead: l.lead, cl: l.cl.replace(/\[([^\]]*)\]/g, (m, c) => CHORD_RE.test(c) ? transposeChord(c, cs, spell) : m) }); }      // chords shown without the [ ] (they are only there so other apps can find them)
+    else { items.push({ k: 'unit', t: 'inline', segs: l.segs.map(g => ({ c: g.c ? transposeChord(g.c, cs, spell) : '', l: g.l })) }); pend = null; }
   }
   flushPend();
 
@@ -701,7 +735,7 @@ function renderKeys(flats) {
     b.onclick = () => setShift((i - origRoot + 12) % 12);
     wrap.appendChild(b);
   });
-  $('keyInfo').textContent = '— original ' + keyLabel(origRoot, curSong.minor, flatsFor(curSong, 0));
+  $('keyInfo').textContent = '— original ' + writtenKey(curSong);
 }
 
 function setShift(n) {
@@ -1167,9 +1201,9 @@ function backupDialog() {
 }
 /* The ChordClean Mac app hosts this page in a native window and provides window.webkit.messageHandlers.host. In a browser or on the iPad HOST is null and nothing here is used. */
 const HOST = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.host) || null;
-async function shareFile(name, data, type = 'application/json') {   // the share sheet (AirDrop, Messages, Files, Print...) or, elsewhere, a plain download
+async function shareFile(name, data, type = 'application/json', song) {   // the share sheet (AirDrop, Messages, Files, Print...) or, elsewhere, a plain download
   if (HOST) {                                                      // inside the Mac app: a native Save panel
-    try { return (await HOST.postMessage({ type: 'saveFile', name, mime: type, b64: b64(typeof data === 'string' ? new TextEncoder().encode(data) : data) })) === true; }
+    try { return (await HOST.postMessage({ type: 'saveFile', name, mime: type, song, b64: b64(typeof data === 'string' ? new TextEncoder().encode(data) : data) })) === true; }
     catch (e) { toast('Could not save: ' + e.message); return false; }
   }
   const file = new File([data], name, { type });
@@ -1402,15 +1436,29 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v31 · 29 Nov';   // bump on every commit
+const APP_VERSION = 'v33 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
+/* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
+   newest files and only replaces the saved ones once all of them have arrived. */
+async function fetchLatest() {
+  if (HOST) return true;                                     // the Mac app carries its own files
+  const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+  if (!reg) return (await fetch(location.href, { cache: 'reload' })).ok;
+  await reg.update();                                        // fails without a connection
+  const sw = (await navigator.serviceWorker.ready).active;
+  return new Promise(res => {
+    const ch = new MessageChannel(), timer = setTimeout(() => res(false), 20000);
+    ch.port1.onmessage = e => { clearTimeout(timer); res(e.data === true); };
+    sw.postMessage('refresh', [ch.port2]);
+  });
+}
 $('reloadApp').onclick = async () => {
-  try {
-    const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister()));
-    const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k)));
-  } catch (e) {}
-  location.reload();
+  const b = $('reloadApp'); b.disabled = true; toast('Fetching the latest version…');
+  let ok = false;
+  try { ok = await fetchLatest(); } catch (e) {}
+  b.disabled = false;
+  if (ok) location.reload(); else toast('Couldn’t fetch the latest version. Check the connection. The saved copy is unchanged');
 };
 
 /* ---------- Durable second copy (IndexedDB) ---------- */
@@ -1869,8 +1917,14 @@ function printLists(lists, single) {                          // lists: [{ name,
     try { localStorage.setItem('sv.pdfopt', JSON.stringify(opt)); } catch (e) {}
     const r = buildListsPDF(real, single ? { ...opt, cover: false } : opt);
     const base = (real.length === 1 ? real[0].name : real.length + ' sets').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'songs';
-    if (await shareFile(base + '.pdf', r.bytes, 'application/pdf')) toast('PDF ready · ' + r.pages + ' page' + (r.pages === 1 ? '' : 's'));
+    if (await shareFile(base + '.pdf', r.bytes, 'application/pdf', single ? songInfo(songById(real[0].ids[0])) : undefined)) toast('PDF ready · ' + r.pages + ' page' + (r.pages === 1 ? '' : 's'));
   });
+}
+
+function songInfo(e) {                                        // lets the Mac app suggest the song's StemFetch folder when saving
+  const s = parseSong(e.name, e.text);
+  return { title: s.title, artist: s._artist || s._composer || s.artist || '', name: songTitle(e),
+    key: layoutSong(s, e.shift || 0, { maxCols: 80, showCh: true, join: false, wrap: true }).head.key };
 }
 
 function printSong(id) {
