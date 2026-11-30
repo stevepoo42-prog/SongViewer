@@ -55,6 +55,10 @@
   
 
   body.fit #song { padding-bottom:calc(env(safe-area-inset-bottom) + 18px); }   /* clear of the iPad home bar */
+  #setPos { position:fixed; left:0; right:0; bottom:0; z-index:12; display:none; padding:3px 16px calc(env(safe-area-inset-bottom) + 3px); background:var(--bg);
+    color:var(--muted); font-size:16px; line-height:20px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+  body.pos #setPos { display:block; }
+  body.fit.pos #song { padding-bottom:calc(env(safe-area-inset-bottom) + 30px); }
   #empty { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
     gap:16px; color:var(--muted); text-align:center; padding:24px; }
   #empty button { font-size:20px; }
@@ -174,6 +178,7 @@
   <div class="row"><button id="rcvCancel" class="primary">Cancel</button></div>
 </div>
 <div id="toast"></div>
+<div id="setPos"></div>
 <div id="drop">Drop song files or a folder here<br><span style="font-size:15px;font-weight:400">.txt songs are added to Songs · a SongViewer backup (.json) can be imported</span></div>
 <div class="edge" id="edgeL" aria-label="Previous song"></div>
 <div class="edge" id="edgeR" aria-label="Next song"></div>
@@ -224,6 +229,7 @@
     <div class="info" id="navInfo" style="text-align:center"></div>
     <button id="nextSong">Next ▶</button>
   </div>
+  <div class="row" style="margin-top:8px"><button id="togglePos">Set position line: on</button></div>
   <div class="row" style="margin-top:8px"><button id="editDetails">Edit title &amp; artist…</button></div>
   <div class="row" style="margin-top:8px"><button id="exportRtf">Export song to edit (rich text)…</button></div>
   <div class="row" style="margin-top:8px"><button id="exportPdf">Export song to PDF…</button></div>
@@ -874,6 +880,23 @@ function updateNav() {
   $('navInfo').textContent = (i >= 0 ? (i + 1) + ' / ' + ids.length + ' · ' : '') + where;
   $('prevSong').disabled = i <= 0;
   $('nextSong').disabled = i < 0 || i >= ids.length - 1;
+  updatePos(l ? ids : [], i);
+}
+/* The line along the bottom while playing through a set or book: "4 / 18 · Next: Title (G)", in the key that song is set to. */
+let posOn = true;
+function updatePos(ids, i) {
+  const show = posOn && !!curSong && i >= 0 && ids.length > 0, was = document.body.classList.contains('pos');
+  if (show) {
+    const e = songById(ids[i + 1]);
+    let next = 'Last song';
+    if (e) { const s = parseSong(e.name, e.text); next = 'Next: ' + s.title + ' (' + layoutSong(s, e.shift || 0, { maxCols: 80, showCh: true, join: false, wrap: true }).head.key + ')'; }
+    $('setPos').textContent = (i + 1) + ' / ' + ids.length + ' · ' + next;
+  }
+  document.body.classList.toggle('pos', show);
+  if (show !== was) fit();                                   // auto-fit leaves room for the line
+}
+function applyPos() {
+  $('togglePos').textContent = 'Set position line: ' + (posOn ? 'on' : 'off'); $('togglePos').classList.toggle('primary', posOn);
 }
 
 /* --- small dialogs --- */
@@ -957,7 +980,7 @@ async function addToList(type, ids) {
   let added = 0;
   ids.forEach(id => { if (!target.ids.includes(id)) { target.ids.push(id); added++; } });
   if (type === 'book') target.ids.sort((a, b) => songTitle(songById(a)).localeCompare(songTitle(songById(b))));
-  saveBS(); lib.sel.clear(); renderLibrary();
+  saveBS(); lib.sel.clear(); renderLibrary(); updateNav();
   toast('Added ' + added + ' to ' + (type === 'book' ? 'book “' : 'set “') + target.name + '”');
 }
 async function newList(type) {
@@ -996,7 +1019,7 @@ function removeFromList(ids) {
 }
 function moveInList(i, d) {
   const l = listOf(lib.view.type, lib.view.id), j = i + d; if (!l || j < 0 || j >= l.ids.length) return;
-  [l.ids[i], l.ids[j]] = [l.ids[j], l.ids[i]]; saveBS(); renderLibrary();
+  [l.ids[i], l.ids[j]] = [l.ids[j], l.ids[i]]; saveBS(); renderLibrary(); updateNav();
 }
 async function addSongsToView() {
   const l = listOf(lib.view.type, lib.view.id); if (!l) return;
@@ -1060,8 +1083,8 @@ async function editDetails(id, fresh) {
   library.sort((x, y) => x.name.localeCompare(y.name));
   books.forEach(b => b.ids.sort((x, y) => songTitle(songById(x) || e).localeCompare(songTitle(songById(y) || e))));
   saveLib(); saveBS();
-  if (id === curId) { curSong = parseSong(e.name, e.text); render(); updateNav(); }
-  renderLibrary(); toast('Saved “' + songTitle(e) + '”');
+  if (id === curId) { curSong = parseSong(e.name, e.text); render(); }
+  updateNav(); renderLibrary(); toast('Saved “' + songTitle(e) + '”');
 }
 
 /* --- export a song to rich text, tweak it, bring it back --- */
@@ -1288,14 +1311,31 @@ function applyReplace(b) {
   curSong = null; ctx = null;
   afterImport('Restored ' + library.length + ' songs, ' + books.length + ' books, ' + sets.length + ' sets');
 }
-function applyMerge(b) {
-  const map = {}; let newSongs = 0;
+/* Songs are matched by name. Differences in line endings or spaces at the ends of lines don't count as a change. */
+const comparable = t => t.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim();
+const changedSongs = b => b.library.filter(validSong).filter(s => { const ex = library.find(x => x.name === s.name); return ex && comparable(ex.text) !== comparable(s.text); });
+/* If the file's words differ from yours, ask which to keep: resolves true (use the file's), false (keep mine) or null (cancel).
+   Nothing records which is newer, so it is never decided without asking. Keys and display settings stay yours either way. */
+function askUpdate(b) {
+  const diff = changedSongs(b), n = diff.length;
+  if (!n) return Promise.resolve(false);
+  return dialog((box, close) => {
+    box.appendChild(mk('h3', '', n + ' song' + (n === 1 ? ' is' : 's are') + ' different in this file'));
+    const list = mk('div', 'dlist'); diff.forEach(s => list.appendChild(mk('div', '', songTitle(s)))); box.appendChild(list);
+    box.appendChild(mk('p', 'info', 'Updating replaces the words and chords of ' + (n === 1 ? 'this song' : 'these songs') + ' with the file’s. Your keys, books, sets and display settings stay.'));
+    box.append(btn('Update from the file', () => close(true), 'primary'), btn('Keep my versions', () => close(false)), btn('Cancel import', () => close(null)));
+  });
+}
+function applyMerge(b, update) {
+  const map = {}; let newSongs = 0, updated = 0, reopen = false;
   b.library.filter(validSong).forEach(s => {
     let ex = library.find(x => x.name === s.name);
     if (!ex) {
       ex = { id: songById(s.id) ? uid('s') : s.id, name: s.name, text: s.text, shift: s.shift || 0 };
       library.push(ex); newSongs++;
       if (b.prefs && b.prefs[s.id]) prefs[ex.id] = { ...b.prefs[s.id] };
+    } else if (update && comparable(ex.text) !== comparable(s.text)) {
+      ex.text = s.text; updated++; reopen = reopen || ex.id === curId;
     }
     map[s.id] = ex.id;
   });
@@ -1308,10 +1348,11 @@ function applyMerge(b) {
     (c.ids || []).map(i => map[i]).filter(Boolean).forEach(i => { if (!t.ids.includes(i)) t.ids.push(i); });
   });
   mergeColl(books, b.books, 'b'); mergeColl(sets, b.sets, 's');
-  afterImport('Merged: ' + newSongs + ' new songs, ' + newLists + ' new books/sets');
+  afterImport('Merged: ' + newSongs + ' new songs, ' + (updated ? updated + ' updated, ' : '') + newLists + ' new books/sets');
+  if (reopen) selectSong(curId);
 }
-function applySharedSets(b, useKeys) {          // add the sets; songs you already have are kept (optionally switched to the sender's keys)
-  const map = {}; let added = 0, differs = 0, rekeyed = false;
+function applySharedSets(b, useKeys, update) {  // add the sets; songs you already have are kept unless you chose the sender's keys or words
+  const map = {}; let added = 0, differs = 0, updated = 0, reopen = false;
   b.library.filter(validSong).forEach(sg => {
     let ex = library.find(x => x.name === sg.name);
     if (!ex) {
@@ -1319,8 +1360,10 @@ function applySharedSets(b, useKeys) {          // add the sets; songs you alrea
       library.push(ex); added++;
       if (b.prefs && b.prefs[sg.id]) prefs[ex.id] = { ...b.prefs[sg.id] };
     } else {
-      if (ex.text !== sg.text) differs++;
-      if (useKeys && (ex.shift || 0) !== (sg.shift || 0)) { ex.shift = sg.shift || 0; if (ex.id === curId) rekeyed = true; }
+      if (comparable(ex.text) !== comparable(sg.text)) {
+        if (update) { ex.text = sg.text; updated++; reopen = reopen || ex.id === curId; } else differs++;
+      }
+      if (useKeys && (ex.shift || 0) !== (sg.shift || 0)) { ex.shift = sg.shift || 0; reopen = reopen || ex.id === curId; }
     }
     map[sg.id] = ex.id;
   });
@@ -1336,9 +1379,9 @@ function applySharedSets(b, useKeys) {          // add the sets; songs you alrea
     }
     sets.push({ id: uid('s'), name, ids: (c.ids || []).map(i => map[i]).filter(Boolean) }); names.push(name);
   });
-  afterImport('Added ' + (names.length === 1 ? '“' + names[0] + '”' : names.length + ' sets') + ' · ' + added + ' new song' + (added === 1 ? '' : 's') +
+  afterImport('Added ' + (names.length === 1 ? '“' + names[0] + '”' : names.length + ' sets') + ' · ' + added + ' new song' + (added === 1 ? '' : 's') + (updated ? ' · ' + updated + ' updated' : '') +
     (differs ? ' · ' + differs + ' of yours ' + (differs === 1 ? 'differs' : 'differ') + ' from the sender’s (yours kept)' : ''));
-  if (rekeyed && curId) selectSong(curId);
+  if (reopen && curId) selectSong(curId);
 }
 async function importBackupFile(f) {
   let b;
@@ -1352,13 +1395,15 @@ async function handleBackupObject(b) {                    // a backup or shared 
     const nm = (b.sets || []).map(x => x.name).join(', ');
     const pick = await choose('Shared ' + ((b.sets || []).length === 1 ? 'set' : 'sets') + ': ' + nm + ' (' + n + ' songs)',
       [{ id: 'keep', label: 'Add it. Keep my songs and my keys' }, { id: 'keys', label: 'Add it. Use the sender’s keys for these songs' }]);
-    if (pick) applySharedSets(b, pick === 'keys');
+    if (!pick) return;
+    const update = await askUpdate(b);
+    if (update !== null) applySharedSets(b, pick === 'keys', update);
     return;
   }
   const choice = await choose('Backup from ' + (b.exported ? new Date(b.exported).toLocaleDateString() : 'unknown date') +
     ': ' + n + ' songs, ' + (b.books || []).length + ' books, ' + (b.sets || []).length + ' sets',
-    [{ id: 'merge', label: 'Merge into what’s here (keeps your current songs)' }, { id: 'replace', label: 'Replace everything in this library' }]);
-  if (choice === 'merge') applyMerge(b);
+    [{ id: 'merge', label: 'Merge into what’s here (asks before changing any song)' }, { id: 'replace', label: 'Replace everything in this library' }]);
+  if (choice === 'merge') { const update = await askUpdate(b); if (update !== null) applyMerge(b, update); }
   else if (choice === 'replace' && await askConfirm('Replace ALL songs, books, sets and settings in this library with this backup?', 'Replace')) applyReplace(b);
 }
 
@@ -1467,7 +1512,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v36 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v38 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
@@ -2113,6 +2158,7 @@ document.querySelectorAll('#libTabs button').forEach(b => { b.onclick = () => se
 $('editDetails').onclick = () => { closePanel(); editDetails(curId); };
 $('exportRtf').onclick = () => { closePanel(); exportSongRtf(curId); };
 $('exportPdf').onclick = () => { closePanel(); printSong(curId); };
+$('togglePos').onclick = () => { posOn = !posOn; lsSet('sv.pos', posOn ? '1' : '0'); applyPos(); updateNav(); };
 $('prevSong').onclick = () => stepSong(-1); $('nextSong').onclick = () => stepSong(1);
 $('file').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; await (HOST ? handleFiles(fs) : addFiles(fs)); });   // the Mac app cleans documents
 // hardware keyboard / Bluetooth pedal friendly: arrows change key, Escape closes
@@ -2141,7 +2187,8 @@ async function initApp() {
   const restored = await restoreFromIDB();
   loadLib(); loadBS(); loadPrefs();
   try { const t = localStorage.getItem('sv.tab'); if (t === 'songs' || t === 'books' || t === 'sets') lib.tab = t; } catch (e) {}
-  if (localStorage.getItem('sv.wake') === '1') setWake(true); else wakeLabel();
+  if (localStorage.getItem('sv.wake') !== '0') setWake(true); else wakeLabel();    // on unless you have turned it off
+  posOn = localStorage.getItem('sv.pos') !== '0'; applyPos();
   edgeOn = localStorage.getItem('sv.edge') !== '0'; applyEdge(); scrollLabel();
   try { if (!localStorage.getItem('sv.hint2')) { localStorage.setItem('sv.hint2', '1'); setTimeout(() => toast('Tap near the top for controls; swipe up to close them'), 600); } } catch (e) {}
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask iOS/Chrome not to evict saved songs & settings
