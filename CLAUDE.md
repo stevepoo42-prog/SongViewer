@@ -46,4 +46,6 @@ Then open http://localhost:8765/index.html. The iPad runs a hosted HTTPS copy ad
 
 ## Testing
 
-There is no test suite. Try changes in a browser through the local server, and test inside the Mac app with ChordClean's headless self-test (described in its `CLAUDE.md`). Neither covers touch, pedals, the share sheet or offline use on a real iPad, so say what has not been tried there.
+`tests/check.command` (double-click it, or run it; ChordClean's `build.sh` runs it first and stops if it fails) checks how chord sheets are read and transposed, headings, titles and edited-song names. It uses macOS's built-in `jsc`, with nothing to install. `tests/checks.js` cuts the code out of `index.html` between named markers, so renaming those needs the same change there. **Add a check with every fix to reading or transposing**, with made-up words only.
+
+Nothing automatic covers the screens, saving or imports. Try changes in a browser through the local server, and test inside the Mac app with ChordClean's headless self-test (described in its `CLAUDE.md`). Neither covers touch, pedals, the share sheet or offline use on a real iPad, so say what has not been tried there.

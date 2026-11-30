@@ -59,3 +59,4 @@ An icon already on the Home Screen may keep its old picture. **Removing it can d
 - `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` – the Home Screen icon
 - `vendor/` – QR code libraries (bundled so QR sharing works offline)
 - `samples/` – example song files for testing
+- `tests/` – checks of chord reading and transposing: double-click `check.command` on a Mac
