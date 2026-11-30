@@ -1291,6 +1291,7 @@ function renderLibrary() {
   renderActions();
 }
 
+const sendLabel = () => HOST ? 'Send to iPad…' : 'Share via AirDrop…';
 function renderActions() {
   const bar = $('libActions'); bar.replaceChildren();
   const ids = [...lib.sel], n = ids.length, none = n === 0;
@@ -1302,15 +1303,17 @@ function renderActions() {
     const t = lib.tab === 'books' ? 'book' : 'set';
     bar.appendChild(btn('＋ New ' + t, () => newList(t), 'primary'));
     if (t === 'set') {
-      const sh = btn('Share via AirDrop…', () => shareSets([...lib.selSets])), bc = btn('Broadcast (QR)…', () => startBroadcast([...lib.selSets]));
-      sh.disabled = bc.disabled = lib.selSets.size === 0; bar.append(sh, bc, btn('Receive (QR)…', startReceive));
+      const sh = btn(sendLabel(), () => shareSets([...lib.selSets])), bc = btn('Broadcast (QR)…', () => startBroadcast([...lib.selSets]));
+      sh.disabled = bc.disabled = lib.selSets.size === 0; bar.append(sh);
+      if (HOST) { const sv = btn('Save set file…', () => shareSets([...lib.selSets], true)); sv.disabled = sh.disabled; bar.append(sv); }
+      bar.append(bc, btn('Receive (QR)…', startReceive), btn('Import file…', () => $('importFile').click()));
       const pb = btn('PDF…', () => printLists([...lib.selSets].map(id => sets.find(x => x.id === id)).filter(Boolean))); pb.disabled = lib.selSets.size === 0; bar.appendChild(pb);
       if (lib.selSets.size) bar.appendChild(mk('span', 'info', lib.selSets.size + ' selected'));
     }
     return;
   } else {
     bar.appendChild(btn('＋ Add songs…', addSongsToView, 'primary'));
-    if (lib.view.type === 'set') bar.append(btn('Share via AirDrop…', () => shareSets([lib.view.id])), btn('Broadcast (QR)…', () => startBroadcast([lib.view.id])));
+    if (lib.view.type === 'set') bar.append(btn(sendLabel(), () => shareSets([lib.view.id])), btn('Broadcast (QR)…', () => startBroadcast([lib.view.id])));
     if (lib.view.type === 'book' || lib.view.type === 'set') bar.appendChild(btn('PDF…', () => printLists([listOf(lib.view.type, lib.view.id)])));
     if (lib.view.type === 'book') bar.appendChild(dis(btn('Add to Set…', () => addToList('set', ids))));
     bar.appendChild(dis(btn('Remove from ' + lib.view.type, () => removeFromList(ids), 'danger')));
@@ -1371,12 +1374,18 @@ function makeSetsShare(setIds) {                 // just the chosen sets, the so
   return { app: 'SongViewer', version: 1, kind: 'sets', exported: new Date().toISOString(), library: songs, books: [], prefs: pf,
     sets: chosen.map(c => ({ id: c.id, name: c.name, ids: c.ids.filter(i => want.has(i)) })) };
 }
-async function shareSets(setIds) {
+async function shareSets(setIds, toFile) {      // in the Mac app: straight to AirDrop, or to a file when asked (or AirDrop can't be used)
   const payload = makeSetsShare(setIds);
   if (!payload.sets.length) { toast('Tick a set to share'); return; }
   const base = (payload.sets.length === 1 ? payload.sets[0].name : payload.sets.length + ' sets').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'sets';
-  if (await shareFile('SongViewer set - ' + base + '.json', JSON.stringify(payload))) {
-    toast('Shared. On the other iPad: Library ▸ Backup ▸ Import');
+  const name = 'SongViewer set - ' + base + '.json', data = JSON.stringify(payload);
+  let sent = null;
+  if (HOST && !toFile) {
+    try { sent = await HOST.postMessage({ type: 'airdrop', name, b64: b64(new TextEncoder().encode(data)) }); } catch (e) { sent = 'unavailable'; }
+    if (sent === 'cancelled') return;
+  }
+  if (sent === 'sent' || await shareFile(name, data)) {
+    toast((sent === 'sent' ? 'Sent' : HOST ? 'Saved' : 'Shared') + '. On the iPad: Library ▸ Sets ▸ Import file…');
     lib.selSets.clear(); renderActions(); if (lib.open) renderLibrary();
   }
 }
@@ -1438,7 +1447,28 @@ function applyMerge(b, update) {
   afterImport('Merged: ' + newSongs + ' new songs, ' + (updated ? updated + ' updated, ' : '') + newLists + ' new books/sets');
   if (reopen) selectSong(curId);
 }
-function applySharedSets(b, useKeys, update) {  // add the sets; songs you already have are kept unless you chose the sender's keys or words
+const sameOrder = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+/* A set with the same name as one of yours, but different songs or order: replace yours or keep both?
+   Resolves true (replace), false (keep both) or null (cancel); false straight away when there is nothing to ask. */
+function askReplace(b) {
+  const nameOf = new Map(b.library.filter(validSong).map(s => [s.id, s.name])), seen = new Set(), diff = [];
+  (b.sets || []).forEach(c => {
+    if (!c || !c.name) return;
+    const old = sets.find(x => x.name === c.name && !seen.has(x.id)); if (!old) return;
+    seen.add(old.id);
+    const mine = old.ids.map(songById).filter(Boolean).map(s => s.name), theirs = (c.ids || []).map(i => nameOf.get(i)).filter(Boolean);
+    if (!sameOrder(mine, theirs)) diff.push(old.name + (mine.length === theirs.length ? ': different songs or order'
+      : ': yours has ' + mine.length + ' song' + (mine.length === 1 ? '' : 's') + ', the file’s has ' + theirs.length));
+  });
+  if (!diff.length) return Promise.resolve(false);
+  return dialog((box, close) => {
+    box.appendChild(mk('h3', '', 'You already have ' + (diff.length === 1 ? 'this set' : 'these sets')));
+    const list = mk('div', 'dlist'); diff.forEach(t => list.appendChild(mk('div', '', t))); box.appendChild(list);
+    box.appendChild(mk('p', 'info', 'Replacing gives your set the file’s songs in the file’s order. Songs stay in your library.'));
+    box.append(btn('Replace my ' + (diff.length === 1 ? 'set' : 'sets'), () => close(true), 'primary'), btn('Keep both', () => close(false)), btn('Cancel import', () => close(null)));
+  });
+}
+function applySharedSets(b, useKeys, update, replace) {  // add the sets; songs you already have are kept unless you chose the sender's keys or words
   const map = {}; let added = 0, differs = 0, updated = 0, reopen = false;
   b.library.filter(validSong).forEach(sg => {
     let ex = library.find(x => x.name === sg.name);
@@ -1455,19 +1485,25 @@ function applySharedSets(b, useKeys, update) {  // add the sets; songs you alrea
     map[sg.id] = ex.id;
   });
   library.sort((x, y) => x.name.localeCompare(y.name));
-  const names = [];
+  const claimed = new Set(), added_ = [], replaced = [], same = [];
   (b.sets || []).forEach(c => {
     if (!c || !c.name) return;
-    let name = c.name;                                     // never overwrite a set of yours: a clash gets the date added
+    const ids = (c.ids || []).map(i => map[i]).filter(Boolean);
+    const old = sets.find(x => x.name === c.name && !claimed.has(x.id));
+    if (old) claimed.add(old.id);
+    if (old && sameOrder(old.ids.filter(songById), ids)) { same.push(old.name); return; }
+    if (old && replace) { old.ids = ids; replaced.push(old.name); return; }   // same set id, so you stay in it
+    let name = c.name;                                     // keeping yours: the new one gets the date added
     if (sets.some(x => x.name === name)) {
       const d = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); let n = 2;
       name = c.name + ' (' + d + ')';
       while (sets.some(x => x.name === name)) name = c.name + ' (' + d + ') ' + n++;
     }
-    sets.push({ id: uid('s'), name, ids: (c.ids || []).map(i => map[i]).filter(Boolean) }); names.push(name);
+    sets.push({ id: uid('s'), name, ids }); added_.push(name);
   });
-  afterImport('Added ' + (names.length === 1 ? '“' + names[0] + '”' : names.length + ' sets') + ' · ' + added + ' new song' + (added === 1 ? '' : 's') + (updated ? ' · ' + updated + ' updated' : '') +
-    (differs ? ' · ' + differs + ' of yours ' + (differs === 1 ? 'differs' : 'differ') + ' from the sender’s (yours kept)' : ''));
+  const told = (verb, l) => l.length ? verb + ' ' + (l.length === 1 ? '“' + l[0] + '”' : l.length + ' sets') : '';
+  afterImport([told('Added', added_), told('Replaced', replaced), same.length ? told('Already had', same) : '', added + ' new song' + (added === 1 ? '' : 's'),
+    updated ? updated + ' updated' : '', differs ? differs + ' of yours ' + (differs === 1 ? 'differs' : 'differ') + ' from the sender’s (yours kept)' : ''].filter(Boolean).join(' · '));
   if (reopen && curId) selectSong(curId);
 }
 async function importBackupFile(f) {
@@ -1484,7 +1520,9 @@ async function handleBackupObject(b) {                    // a backup or shared 
       [{ id: 'keep', label: 'Add it. Keep my songs and my keys' }, { id: 'keys', label: 'Add it. Use the sender’s keys for these songs' }]);
     if (!pick) return;
     const update = await askUpdate(b);
-    if (update !== null) applySharedSets(b, pick === 'keys', update);
+    if (update === null) return;
+    const replace = await askReplace(b);
+    if (replace !== null) applySharedSets(b, pick === 'keys', update, replace);
     return;
   }
   const choice = await choose('Backup from ' + (b.exported ? new Date(b.exported).toLocaleDateString() : 'unknown date') +
@@ -1599,7 +1637,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v39 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v41 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the

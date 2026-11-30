@@ -22,6 +22,7 @@ ChordClean and **ChordPro** files.
 - The screen is kept on unless you turn that off in the controls
 - Hands-free: auto-scroll, edge taps, pedal keys (ignored while a dialog is open)
 - A warning appears if the device stops saving changes (storage full or blocked)
+- **Send sets to the iPad:** in the Mac app, tick them in Library ▸ Sets and choose **Send to iPad…** (AirDrop), or **Save set file…**. On the iPad: Library ▸ Sets ▸ **Import file…**. Sending a set again offers to replace the iPad's copy or keep both
 - Importing a backup or shared sets lists any songs whose words differ from yours, and can update them while keeping your keys, books, sets and display settings
 - Backup and restore; share sets by AirDrop or as an animated QR code (works offline); print sets or books as PDF
 - On a Mac the same app opens in an iPad-shaped preview, and ChordClean.app hosts it in a native window

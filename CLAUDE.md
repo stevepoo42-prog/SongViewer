@@ -40,7 +40,7 @@ Then open http://localhost:8765/index.html. The iPad runs a hosted HTTPS copy ad
 - Data is in `localStorage` under `sv.*` keys, mirrored to IndexedDB because iOS can lose late writes. Existing libraries and backup files must keep loading after any change.
 - Songs are stored as text and parsed on display (`parseSong`). Edits to title and artist are written into that text as `{title:}` / `{artist:}`.
 - `HOST` is non-null only inside ChordClean.app: saving goes through a native Save panel, state is saved to a file by the app, documents are sent to it for cleaning, and no service worker is registered. In a browser or on the iPad, `HOST` is null.
-- `window.svHost` is the app's way in, and `HOST.postMessage` types (`save`, `saveFile`, `convert`, `ready`) are the way out. Change `chordclean.swift` to match.
+- `window.svHost` is the app's way in, and `HOST.postMessage` types (`save`, `saveFile`, `airdrop`, `convert`, `ready`) are the way out. Change `chordclean.swift` to match.
 - `EDIT_RE` (`Song - edit.rtf` coming back) must match `isEditedSong` in ChordClean.
 - PDFs are written by hand (no library): Courier and Helvetica, colours in `PDF_THEMES`, defaults in `PDF_DEFAULTS`.
 
