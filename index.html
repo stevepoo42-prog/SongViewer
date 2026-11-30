@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Songs">
 <meta name="theme-color" content="#000000">
 <script>
+if (navigator.standalone && Math.min(screen.width, screen.height) >= 700) document.documentElement.classList.add('homeipad');
 (function () {
   try {
     var inFrame = window.top !== window.self || /[?&](embedded|full)=1/.test(location.search);
@@ -26,18 +27,21 @@
     --bg:#000; --fg:#f2f2f2; --chord:#ffd24a; --section:#6cc4ff; --muted:#8a8a8e;
     --panel:#1c1c1e; --btn:#2c2c2e; --accent:#0a84ff;
     --fs:26px; --lh:1.0;
+    --safetop:env(safe-area-inset-top);
   }
+  /* From the iPad Home Screen, iPadOS blurs the page just below its status bar, so everything at the top starts lower. */
+  :root.homeipad { --safetop:calc(env(safe-area-inset-top) + 24px); }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
     font-family:-apple-system,system-ui,sans-serif; }
-  #song { padding:calc(env(safe-area-inset-top) + 14px) 24px 30vh 24px; margin:0;
+  #song { padding:calc(var(--safetop) + 14px) 24px 30vh 24px; margin:0;
     -webkit-user-select:none; user-select:none; }
   #song h1 { font-size:calc(var(--fs) * 1.2); margin:0; line-height:1.1; padding-right:48px; }
-  #listBtn { position:fixed; top:calc(env(safe-area-inset-top) + 20px); right:10px; z-index:23; display:none; width:46px; height:38px; padding:0; font-size:20px; opacity:.55; }
-  .dlg:has(.picklist) { align-items:flex-start; padding-top:calc(env(safe-area-inset-top) + 20px); }   /* the search results stay above the keyboard */
+  #listBtn { position:fixed; top:calc(var(--safetop) + 20px); right:10px; z-index:23; display:none; width:46px; height:38px; padding:0; font-size:20px; opacity:.55; }
+  .dlg:has(.picklist) { align-items:flex-start; padding-top:calc(var(--safetop) + 20px); }   /* the search results stay above the keyboard */
   .dlist.picklist { min-height:40vh; }
   .picklist > button { flex:none; }
-  .dlg.editor { flex-direction:column; align-items:stretch; justify-content:flex-start; gap:8px; background:var(--bg); padding:calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+  .dlg.editor { flex-direction:column; align-items:stretch; justify-content:flex-start; gap:8px; background:var(--bg); padding:calc(var(--safetop) + 8px) 12px 8px; }
   .editor .row > * { flex:none; } .editor .row .etitle { flex:1; text-align:center; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .editor textarea { flex:1; min-height:0; width:100%; resize:none; font:17px/1.35 ui-monospace,"SF Mono",Menlo,monospace; white-space:pre; color:var(--fg); background:var(--panel); border:0; border-radius:10px; padding:12px; }
   #song .meta { color:var(--muted); font-size:calc(var(--fs) * .65); margin-bottom:.3em; line-height:1.1; }
@@ -74,12 +78,12 @@
 
   /* Invisible tap zone in the top-right corner + small hint icon */
   html,body { touch-action:manipulation; }
-  #ver { position:fixed; top:calc(env(safe-area-inset-top) + 3px); right:10px; z-index:21; font-size:11px; color:rgba(255,255,255,.3); pointer-events:none; letter-spacing:.02em; }
-  .edge { position:fixed; bottom:0; top:calc(env(safe-area-inset-top) + 56px); width:14vw; max-width:180px; z-index:15; }
+  #ver { position:fixed; top:calc(var(--safetop) + 3px); right:10px; z-index:21; font-size:11px; color:rgba(255,255,255,.3); pointer-events:none; letter-spacing:.02em; }
+  .edge { position:fixed; bottom:0; top:calc(var(--safetop) + 56px); width:14vw; max-width:180px; z-index:15; }
   #edgeL { left:0; } #edgeR { right:0; }
   .edge.flash { background:rgba(255,255,255,.10); }
-  #pull { position:fixed; top:0; left:0; right:0; height:calc(env(safe-area-inset-top) + 56px); z-index:22; touch-action:manipulation;
-    display:flex; justify-content:center; align-items:flex-start; padding-top:calc(env(safe-area-inset-top) + 8px); cursor:pointer; }
+  #pull { position:fixed; top:0; left:0; right:0; height:calc(var(--safetop) + 56px); z-index:22; touch-action:manipulation;
+    display:flex; justify-content:center; align-items:flex-start; padding-top:calc(var(--safetop) + 8px); cursor:pointer; }
   .pill { width:56px; height:6px; border-radius:3px; background:#6b6b70; }
   #pull .pill { background:#fff; opacity:.28; }
   #scrim { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:30; opacity:0; pointer-events:none; transition:opacity .24s ease; touch-action:none; }
@@ -87,7 +91,7 @@
   #panel { position:fixed; top:0; left:0; right:0; max-height:88vh; display:flex; flex-direction:column; background:var(--panel); z-index:31;
     border-radius:0 0 20px 20px; transform:translateY(-100%); visibility:hidden; transition:transform .24s ease, visibility 0s .24s; }
   body.open #panel { transform:none; visibility:visible; transition:transform .24s ease, visibility 0s; box-shadow:0 12px 40px rgba(0,0,0,.6); }
-  #panelBody { overflow-y:auto; overscroll-behavior:contain; padding:calc(env(safe-area-inset-top) + 14px) 22px 6px;
+  #panelBody { overflow-y:auto; overscroll-behavior:contain; padding:calc(var(--safetop) + 14px) 22px 6px;
     display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:4px 34px; align-items:start; }
   #panelBody section { margin-bottom:12px; }
   #sheetHandle { flex:none; height:48px; display:flex; align-items:center; justify-content:center; touch-action:none; cursor:grab; }
@@ -108,7 +112,7 @@
   .item .name { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .item .name.cur { background:var(--accent); }
   .item .del { flex:none; width:44px; color:#ff6b6b; }
-  #libScreen { position:fixed; inset:0; z-index:40; background:var(--bg); display:none; flex-direction:column; padding-top:env(safe-area-inset-top); }
+  #libScreen { position:fixed; inset:0; z-index:40; background:var(--bg); display:none; flex-direction:column; padding-top:var(--safetop); }
   #libHead { display:flex; gap:8px; align-items:center; padding:10px 14px; background:var(--panel); }
   #libTabs { flex:1; display:flex; gap:6px; justify-content:center; }
   #libTabs button { min-width:90px; font-weight:600; } #libTabs button.sel { background:var(--accent); }
@@ -1639,7 +1643,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v42 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v43 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the

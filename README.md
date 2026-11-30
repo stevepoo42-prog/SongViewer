@@ -52,6 +52,8 @@ Serve the folder over HTTPS (e.g. GitHub Pages), open it in Safari, then Share �
 An icon already on the Home Screen may keep its old picture. **Removing it can delete the songs saved in it**, so export a backup
 (Library → Backup) and check the file is in Files before removing and re-adding it, then import the backup.
 
+Opened from an iPad's Home Screen, everything at the top starts a little lower, clear of the blur iPadOS draws under its status bar.
+
 ## Files
 - `index.html` – the whole app (HTML, CSS, JS)
 - `preview.html` – the iPad-shaped preview used on a computer and inside ChordClean.app

@@ -37,6 +37,7 @@ Then open http://localhost:8765/index.html. The iPad runs a hosted HTTPS copy ad
 
 ## Architecture notes
 
+- Top positions use `--safetop`, not `env(safe-area-inset-top)`: a Home Screen iPad (`.homeipad`) adds 24px, because iPadOS 27 blurs the page below the status bar. 24 was measured on the gig iPad; a solid black status bar or an opaque top strip did not stop the blur.
 - Data is in `localStorage` under `sv.*` keys, mirrored to IndexedDB because iOS can lose late writes. Existing libraries and backup files must keep loading after any change.
 - Songs are stored as text and parsed on display (`parseSong`). Edits to title and artist are written into that text as `{title:}` / `{artist:}`.
 - `HOST` is non-null only inside ChordClean.app: saving goes through a native Save panel, state is saved to a file by the app, documents are sent to it for cleaning, and no service worker is registered. In a browser or on the iPad, `HOST` is null.
