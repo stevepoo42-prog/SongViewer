@@ -30,7 +30,14 @@
     font-family:-apple-system,system-ui,sans-serif; }
   #song { padding:calc(env(safe-area-inset-top) + 14px) 24px 30vh 24px; margin:0;
     -webkit-user-select:none; user-select:none; }
-  #song h1 { font-size:calc(var(--fs) * 1.2); margin:0; line-height:1.1; }
+  #song h1 { font-size:calc(var(--fs) * 1.2); margin:0; line-height:1.1; padding-right:48px; }
+  #listBtn { position:fixed; top:calc(env(safe-area-inset-top) + 20px); right:10px; z-index:23; display:none; width:46px; height:38px; padding:0; font-size:20px; opacity:.55; }
+  .dlg:has(.picklist) { align-items:flex-start; padding-top:calc(env(safe-area-inset-top) + 20px); }   /* the search results stay above the keyboard */
+  .dlist.picklist { min-height:40vh; }
+  .picklist > button { flex:none; }
+  .dlg.editor { flex-direction:column; align-items:stretch; justify-content:flex-start; gap:8px; background:var(--bg); padding:calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+  .editor .row > * { flex:none; } .editor .row .etitle { flex:1; text-align:center; font-weight:700; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .editor textarea { flex:1; min-height:0; width:100%; resize:none; font:17px/1.35 ui-monospace,"SF Mono",Menlo,monospace; white-space:pre; color:var(--fg); background:var(--panel); border:0; border-radius:10px; padding:12px; }
   #song .meta { color:var(--muted); font-size:calc(var(--fs) * .65); margin-bottom:.3em; line-height:1.1; }
   .line { font-family:ui-monospace,"SF Mono",Menlo,monospace; font-size:var(--fs); line-height:var(--lh);
     white-space:pre; overflow-wrap:normal; }
@@ -56,7 +63,7 @@
 
   body.fit #song { padding-bottom:calc(env(safe-area-inset-bottom) + 18px); }   /* clear of the iPad home bar */
   #setPos { position:fixed; left:0; right:0; bottom:0; z-index:12; display:none; padding:3px 16px calc(env(safe-area-inset-bottom) + 3px); background:var(--bg);
-    color:var(--muted); font-size:16px; line-height:20px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; }
+    color:var(--muted); font-size:16px; line-height:20px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
   body.pos #setPos { display:block; }
   body.fit.pos #song { padding-bottom:calc(env(safe-area-inset-bottom) + 30px); }
   #empty { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
@@ -179,6 +186,7 @@
 </div>
 <div id="toast"></div>
 <div id="setPos"></div>
+<button id="listBtn" aria-label="Song list">☰</button>
 <div id="drop">Drop song files or a folder here<br><span style="font-size:15px;font-weight:400">.txt songs are added to Songs · a SongViewer backup (.json) can be imported</span></div>
 <div class="edge" id="edgeL" aria-label="Previous song"></div>
 <div class="edge" id="edgeR" aria-label="Next song"></div>
@@ -231,6 +239,7 @@
   </div>
   <div class="row" style="margin-top:8px"><button id="togglePos">Set position line: on</button></div>
   <div class="row" style="margin-top:8px"><button id="editDetails">Edit title &amp; artist…</button></div>
+  <div class="row" style="margin-top:8px"><button id="editText">Edit song text…</button></div>
   <div class="row" style="margin-top:8px"><button id="exportRtf">Export song to edit (rich text)…</button></div>
   <div class="row" style="margin-top:8px"><button id="exportPdf">Export song to PDF…</button></div>
   <div class="row" style="margin-top:14px"><button id="previewIpad" hidden>Preview as iPad (on this computer)</button><button id="reloadApp">Reload latest version</button></div>
@@ -787,7 +796,8 @@ function loadLib() {
 }
 function selectSong(id) {
   const e = songById(id); if (!e) return;
-  if (!ctxIds().includes(id)) ctx = null;
+  if (ctxIds().includes(id)) { if (ctx) delete ctx.back; }
+  else if (!(ctx && ctx.back)) ctx = null;
   curId = id; curSong = parseSong(e.name, e.text); shift = e.shift || 0; saveLib(); saveBS(); applyPrefs(); holdUntil = performance.now() + 2500;
   window.scrollTo(0, 0); render(); updateNav();
 }
@@ -867,7 +877,11 @@ function ctxIds() {
 }
 function stepSong(d) {
   const ids = ctxIds(); if (!ids.length) return;
-  const i = ids.indexOf(curId);
+  const i = ids.indexOf(curId), at = leftAt(ids);
+  if (at >= 0) {                                              // back to the set: on to the next song, or back to the one you left
+    if (d < 0) selectSong(ids[at]); else if (at + 1 < ids.length) selectSong(ids[at + 1]); else toast('Last song');
+    return;
+  }
   if (i < 0) { selectSong(ids[0]); return; }
   const j = i + d;
   if (j < 0 || j >= ids.length) { toast(d > 0 ? 'Last song' : 'First song'); return; }
@@ -877,20 +891,22 @@ function updateNav() {
   const ids = ctxIds(), i = ids.indexOf(curId);
   const l = ctx && ctx.type !== 'songs' ? listOf(ctx.type, ctx.id) : null;
   const where = l ? (ctx.type === 'book' ? 'Book: ' : 'Set: ') + l.name : 'All songs';
-  $('navInfo').textContent = (i >= 0 ? (i + 1) + ' / ' + ids.length + ' · ' : '') + where;
-  $('prevSong').disabled = i <= 0;
-  $('nextSong').disabled = i < 0 || i >= ids.length - 1;
-  updatePos(l ? ids : [], i);
+  const at = l ? leftAt(ids) : -1;
+  $('navInfo').textContent = (i >= 0 ? (i + 1) + ' / ' + ids.length + ' · ' : at >= 0 ? 'Off the list · ' : '') + where;
+  $('prevSong').disabled = at < 0 && i <= 0;
+  $('nextSong').disabled = at >= 0 ? at >= ids.length - 1 : i < 0 || i >= ids.length - 1;
+  $('listBtn').style.display = curSong ? 'block' : 'none';
+  updatePos(l ? ids : [], i, at);
 }
 /* The line along the bottom while playing through a set or book: "4 / 18 · Next: Title (G)", in the key that song is set to. */
 let posOn = true;
-function updatePos(ids, i) {
-  const show = posOn && !!curSong && i >= 0 && ids.length > 0, was = document.body.classList.contains('pos');
+function updatePos(ids, i, at) {
+  const show = posOn && !!curSong && (i >= 0 || at >= 0) && ids.length > 0, was = document.body.classList.contains('pos');
   if (show) {
-    const e = songById(ids[i + 1]);
-    let next = 'Last song';
+    const e = songById(ids[(i >= 0 ? i : at) + 1]);
+    let next = i >= 0 ? 'Last song' : 'Previous goes back to the list';
     if (e) { const s = parseSong(e.name, e.text); next = 'Next: ' + s.title + ' (' + layoutSong(s, e.shift || 0, { maxCols: 80, showCh: true, join: false, wrap: true }).head.key + ')'; }
-    $('setPos').textContent = (i + 1) + ' / ' + ids.length + ' · ' + next;
+    $('setPos').textContent = (i >= 0 ? (i + 1) + ' / ' + ids.length : 'Off the list') + ' · ' + next;
   }
   document.body.classList.toggle('pos', show);
   if (show !== was) fit();                                   // auto-fit leaves room for the line
@@ -939,18 +955,20 @@ function pickSongs(title, sources) {          // sources: [{label, ids}] -> reso
   return dialog((box, close) => {
     const picked = new Set(); let si = 0;
     box.appendChild(mk('h3', '', title));
-    const list = mk('div', 'dlist');
+    const list = mk('div', 'dlist picklist');
     const go = btn('Add 0', () => close([...picked]), 'primary');
+    const find = searchBox(() => draw());
+    const shown = () => sources[si].ids.filter(id => songById(id) && matches(id, find.value));
     const draw = () => {
       list.replaceChildren();
-      sources[si].ids.forEach(id => {
-        const s = songById(id); if (!s) return;
+      shown().forEach(id => {
+        const s = songById(id);
         const lab = mk('label', 'lrow');
         const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = picked.has(id);
         cb.onchange = () => { cb.checked ? picked.add(id) : picked.delete(id); go.textContent = 'Add ' + picked.size; };
         lab.append(cb, mk('span', 'lname', songTitle(s))); list.appendChild(lab);
       });
-      if (!list.children.length) list.appendChild(mk('p', 'info', 'Nothing here yet.'));
+      if (!list.children.length) list.appendChild(mk('p', 'info', find.value.trim() ? 'No matches.' : 'Nothing here yet.'));
       go.textContent = 'Add ' + picked.size;
     };
     if (sources.length > 1) {
@@ -959,11 +977,80 @@ function pickSongs(title, sources) {          // sources: [{label, ids}] -> reso
       sel.onchange = () => { si = +sel.value; draw(); };
       box.appendChild(sel);
     }
-    box.appendChild(list);
+    box.append(find, list);
     const row = mk('div', 'row');
-    row.append(btn('Select all', () => { sources[si].ids.forEach(id => picked.add(id)); draw(); }), btn('Cancel', () => close(null)), go);
+    row.append(btn('Select all', () => { shown().forEach(id => picked.add(id)); draw(); }), btn('Cancel', () => close(null)), go);
     box.appendChild(row); draw();
   });
+}
+
+const matches = (id, q) => songTitle(songById(id)).toLowerCase().includes(q.trim().toLowerCase());
+function searchBox(onInput) {
+  const i = document.createElement('input'); i.type = 'search'; i.placeholder = 'Search'; i.className = 'dtext'; i.setAttribute('aria-label', 'Search songs');
+  i.oninput = onInput; return i;
+}
+
+/* --- the song list over the chart: jump anywhere in the set, or search every song for a request --- */
+function songList() {
+  if (!curSong || document.querySelector('.dlg')) return;
+  stopScroll();
+  const l = ctx && ctx.type !== 'songs' ? listOf(ctx.type, ctx.id) : null, ids = ctxIds();
+  dialog((box, close) => {
+    box.appendChild(mk('h3', '', l ? (ctx.type === 'book' ? 'Book: ' : 'Set: ') + l.name : 'All songs'));
+    const list = mk('div', 'dlist picklist'), find = searchBox(() => draw());
+    const row = (id, label) => {
+      const b = btn(label, () => { close(); jumpTo(id); }, 'dopt');
+      if (id === curId) b.classList.add('primary', 'cur');
+      list.appendChild(b);
+    };
+    const draw = () => {
+      list.replaceChildren();
+      const q = find.value;
+      ids.forEach((id, i) => { if (matches(id, q)) row(id, (l ? (i + 1) + '.  ' : '') + songTitle(songById(id))); });
+      if (l && q.trim()) {                                    // a request: anything else in the library
+        const rest = library.map(s => s.id).filter(id => !ids.includes(id) && matches(id, q));
+        if (rest.length) { list.appendChild(mk('p', 'info', 'Other songs')); rest.forEach(id => row(id, songTitle(songById(id)))); }
+      }
+      if (!list.children.length) list.appendChild(mk('p', 'info', 'No matches.'));
+    };
+    find.onkeydown = e => { if (e.key === 'Enter') { const first = list.querySelector('button'); if (first) first.click(); } else if (e.key === 'Escape') close(); };
+    box.append(find, list, btn('Close', () => close()));
+    draw();
+    setTimeout(() => { const c = list.querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' }); }, 0);
+  });
+}
+/* Jumping to a song that isn't in the set keeps your place: ctx.back is the set song you left. */
+function jumpTo(id) {
+  if (ctx && ctx.type !== 'songs' && !ctxIds().includes(id)) ctx.back = ctx.back || curId;
+  selectSong(id);
+}
+/* Where you left the set, as a position in it, while a song from outside it is open; otherwise -1. */
+const leftAt = ids => ctx && ctx.back && !ids.includes(curId) ? ids.indexOf(ctx.back) : -1;
+
+/* --- edit a song's text --- */
+function editText(id) {
+  const e = songById(id); if (!e) { toast('No song open'); return; }
+  stopScroll();
+  const ov = mk('div', 'dlg editor'), head = mk('div', 'row'), area = document.createElement('textarea');
+  const before = e.text.replace(/\r\n?/g, '\n');
+  area.value = before; area.setAttribute('aria-label', 'Song text'); area.spellcheck = false; area.wrap = 'off';
+  ['autocapitalize', 'autocorrect', 'autocomplete'].forEach(a => area.setAttribute(a, 'off'));
+  const vv = window.visualViewport;                         // stay above the on-screen keyboard
+  const size = () => { if (vv) { ov.style.top = vv.offsetTop + 'px'; ov.style.height = vv.height + 'px'; } };
+  const close = () => { if (vv) { vv.removeEventListener('resize', size); vv.removeEventListener('scroll', size); } area.blur(); ov.remove(); };
+  const cancel = async () => { if (area.value === before || await askConfirm('Discard your changes to this song?', 'Discard')) close(); };
+  const save = () => {
+    if (!area.value.trim()) { toast('The song is empty. To remove it, use Delete in the Library'); return; }
+    if (area.value !== before && songById(id)) {
+      e.text = area.value.replace(/\n*$/, '\n'); saveLib();
+      if (id === curId) { curSong = parseSong(e.name, e.text); render(); }
+      updateNav(); renderLibrary(); toast('Saved');
+    }
+    close();
+  };
+  head.append(btn('Cancel', cancel), mk('div', 'etitle', songTitle(e)), btn('Save', save, 'primary'));
+  ov.append(head, area); document.body.appendChild(ov);
+  if (vv) { vv.addEventListener('resize', size); vv.addEventListener('scroll', size); size(); }
 }
 
 /* --- actions --- */
@@ -1512,7 +1599,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v38 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v39 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
@@ -2158,6 +2245,8 @@ document.querySelectorAll('#libTabs button').forEach(b => { b.onclick = () => se
 $('editDetails').onclick = () => { closePanel(); editDetails(curId); };
 $('exportRtf').onclick = () => { closePanel(); exportSongRtf(curId); };
 $('exportPdf').onclick = () => { closePanel(); printSong(curId); };
+$('listBtn').onclick = songList; $('setPos').onclick = songList;
+$('editText').onclick = () => { closePanel(); editText(curId); };
 $('togglePos').onclick = () => { posOn = !posOn; lsSet('sv.pos', posOn ? '1' : '0'); applyPos(); updateNav(); };
 $('prevSong').onclick = () => stepSong(-1); $('nextSong').onclick = () => stepSong(1);
 $('file').addEventListener('change', async e => { const fs = [...e.target.files]; e.target.value = ''; await (HOST ? handleFiles(fs) : addFiles(fs)); });   // the Mac app cleans documents

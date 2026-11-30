@@ -15,6 +15,9 @@ ChordClean and **ChordPro** files.
 - **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white. In the Mac app, saving one song's PDF opens its StemFetch song folder when there is one
 - Section colours (Intro, Verse, Chorus, Bridge, Solo, Outro); chords always yellow
 - Auto-fit to the screen, long lines wrap onto a ` - ` line, short lines can be joined; text size, spacing and the rest are remembered per song
+- **Song list** (☰ at the top right, or tap the bottom line): jump to any song in the set or book, or search every song for a request. After a song from outside the set, next carries on from where you left and previous goes back
+- **Edit song text** from the controls: fix words or chords in a plain editor; the song keeps its name, key, books and sets
+- **Add songs** to a book or set has a search box
 - Playing through a set or book, a line along the bottom shows your place and the next song with its key (`4 / 18 · Next: Title (G)`); turn it off in the controls
 - The screen is kept on unless you turn that off in the controls
 - Hands-free: auto-scroll, edge taps, pedal keys (ignored while a dialog is open)
