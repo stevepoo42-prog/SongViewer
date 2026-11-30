@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Test">
+<meta name="theme-color" content="#000000">
+<!-- Temporary: tries a solid status bar on the iPad. No manifest (its start page is the real app) and nothing is stored. -->
+<title>Test</title>
+<style>
+  html,body { margin:0; background:#000; color:#f2f2f2; font-family:-apple-system,system-ui,sans-serif; }
+  /* Same top positions as the app (index.html) */
+  #song { padding:calc(env(safe-area-inset-top) + 14px) 24px 24px; }
+  h1 { font-size:31px; margin:0; line-height:1.1; padding-right:48px; }
+  .meta { color:#8a8a8e; font-size:17px; line-height:1.1; margin-bottom:.3em; }
+  .line { font:26px/1.4 ui-monospace,"SF Mono",Menlo,monospace; color:#6cc4ff; }
+  #ver { position:fixed; top:calc(env(safe-area-inset-top) + 3px); right:10px; font-size:11px; color:rgba(255,255,255,.3); }
+  #pill { position:fixed; top:calc(env(safe-area-inset-top) + 8px); left:50%; margin-left:-28px; width:56px; height:6px; border-radius:3px; background:#fff; opacity:.28; }
+  #list { position:fixed; top:calc(env(safe-area-inset-top) + 20px); right:10px; width:46px; height:38px; border:0; border-radius:10px; background:#2c2c2e; color:#f2f2f2; font-size:20px; opacity:.55; }
+  #band { position:fixed; top:0; left:0; right:0; height:calc(env(safe-area-inset-top) + 12px); background:#000; display:none; }
+  body.band #band { display:block; }
+  #toggle { margin:30px 0 12px; padding:14px 20px; border:0; border-radius:10px; background:#0a84ff; color:#fff; font-size:20px; }
+  #info { color:#8a8a8e; font-size:15px; white-space:pre-line; }
+</style>
+</head>
+<body>
+<div id="band"></div>
+<div id="song">
+  <h1>Test Song - Title Line</h1>
+  <div class="meta">Key: F</div>
+  <div class="line">This line should look sharp</div>
+  <div class="line">So should the title above it</div>
+  <button id="toggle"></button>
+  <div id="info"></div>
+</div>
+<div id="ver">TEST 1</div>
+<div id="pill"></div>
+<button id="list">≡</button>
+<script>
+const toggle = document.getElementById('toggle'), info = document.getElementById('info');
+function show() {
+  const on = document.body.classList.contains('band');
+  toggle.textContent = on ? 'Solid top strip: ON (tap to turn off)' : 'Solid top strip: OFF (tap to turn on)';
+  info.textContent = 'Opened from the Home Screen: ' + (navigator.standalone ? 'yes' : 'no') +
+    '\nPage size: ' + innerWidth + ' × ' + innerHeight + ' (screen ' + screen.width + ' × ' + screen.height + ')' +
+    '\nSpace reserved at the top: ' + getComputedStyle(document.getElementById('band')).height + ' strip height';
+}
+toggle.addEventListener('click', () => { document.body.classList.toggle('band'); show(); });
+addEventListener('resize', show);
+show();
+</script>
+</body>
+</html>
