@@ -7,7 +7,7 @@ ChordClean and **ChordPro** files.
 - **Songs, Books and Sets** (Library): add files from the Files app, build books (subsets) and sets (ordered lists), step through a set with the
   screen edges or a pedal
 - Chords above the lyrics, inline `[G]word` (ChordPro), or at the end of the line `[C], [C], [F], [F]`; tap near the top for the controls and pick a
-  key: all chords transpose. In the original key chords show as written; in other keys a borrowed chord keeps its place (B♭ in C becomes C in D)
+  key: all chords transpose. In the original key chords show as written; in other keys a borrowed chord keeps its place (B♭ in C becomes C in D). Chords in brackets, `C (G) F`, and against bar lines, `|C |G|`, transpose too
 - A heading is a section word with only a label after it (`Verse 2`, `Chorus x2`, `Outro - fade`, `[Bridge]`, `Solo:`); a lyric that merely starts with one stays a lyric
 - **Reload latest version** replaces the saved copy only once the new files have all downloaded, so tapping it offline is harmless
 - **Edit title & artist** from the controls; the Mac app asks for them straight after Clean Clipboard. They are saved in the song as `{title:}` / `{artist:}`

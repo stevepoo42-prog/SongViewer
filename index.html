@@ -263,14 +263,24 @@ function transposeNote(letter, acc, shift, spell) {
   return (spell.flats ? FLAT : SHARP)[pitch];
 }
 
+/* "(G)", "(C" and "G)*" are a chord with brackets or stars around it. Brackets that belong to the chord, "C7(b9)", stay in it. */
+function unwrap(tok) {
+  const pre = /^\(*/.exec(tok)[0];
+  let core = tok.slice(pre.length), post = '';
+  const count = c => core.split(c).length - 1;
+  while (core.endsWith('*') || (core.endsWith(')') && count(')') > count('('))) { post = core.slice(-1) + post; core = core.slice(0, -1); }
+  return { pre, core, post };
+}
+const isChord = t => CHORD_RE.test(unwrap(t).core);
+
 function transposeChord(tok, shift, spell) {
   if (!shift) return tok;                                    // the original key: exactly as written
-  const stars = /\*+$/.exec(tok); if (stars) tok = tok.slice(0, -stars[0].length);
-  const m = CHORD_RE.exec(tok);
-  if (!m) return tok + (stars ? stars[0] : '');
+  const { pre, core, post } = unwrap(tok);
+  const m = CHORD_RE.exec(core);
+  if (!m) return tok;
   let out = transposeNote(m[1], m[2], shift, spell) + m[3];
   if (m[4]) out += '/' + transposeNote(m[4], m[5], shift, spell);
-  return out + (stars ? stars[0] : '');
+  return pre + out + post;
 }
 
 /* ---------- Parsing ---------- */
@@ -284,6 +294,8 @@ function isSection(line) {
   if (!m) return false;
   if (/^\[[^\]]*\]\s*:?$|^\([^)]*\)\s*:?$/.test(t)) return true;      // the whole line in brackets
   if (/:$/.test(t) && t.length <= 40) return true;
+  const sl = SECTION_LEAD_RE.exec(t), after = sl && (sl[2] || sl[3]);
+  if (after && (isChordLine(after) || splitTrail(after))) return false;   // "Outro: [D], [D]": a label, then music
   const rest = t.slice(m[0].length)
     .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')                           // a note in brackets
     .replace(/(?:\s[-–—]|[–—:]).*$/, '')                             // " - anything"
@@ -297,7 +309,7 @@ const KEYLINE_RE = /^\s*(?:key\s*(?:of)?\s*[:\-]?\s*)([A-G][#b]?)(m(?!aj)(?:in)?
 const SEP_ONLY = /^(?:[\s,.\-–—_…]|\(\s*(?:stop|pause)\s*\))*$/i;      // between chords: separators and (Stop) / (Pause) marks
 function splitTrail(line) {
   const re = /\[([^\]]*)\]/g, br = []; let m;
-  while ((m = re.exec(line))) br.push({ i: m.index, e: m.index + m[0].length, chord: CHORD_RE.test(m[1]) });
+  while ((m = re.exec(line))) br.push({ i: m.index, e: m.index + m[0].length, chord: isChord(m[1]) });
   const ch = br.filter(b => b.chord);
   if (!ch.length) return null;
   if (!SEP_ONLY.test(line.slice(ch[ch.length - 1].e))) return null;               // text after the last chord: not this style
@@ -307,19 +319,24 @@ function splitTrail(line) {
   if (ch.some(b => b.i < start)) return null;                                     // chords earlier in the line: embedded (ChordPro) style
   return { lead: line.slice(0, start), cl: line.slice(start) };
 }
+const FILLER_RE = /^(\||\/|-|x\d+|\d+x|N\.?C\.?|%|\(|\)|\*+|\(\s*(?:stop|pause)\s*\)[.,]*)+$/i;   // what else a line of chords may hold
+/* Bar lines, with any repeat dots: "|", "||", "|:", ":|". They may touch the chords, "|C |G|". */
+const CHORD_TOK_RE = /:?\|+:?|(?:(?!:?\|)[^\s|])+/g;          // each bar line, and each thing between them and the spaces
+const isBar = t => t.includes('|');
+const chordToks = line => (line.match(CHORD_TOK_RE) || []).filter(t => !isBar(t));
 function isChordLine(line) {
-  const toks = line.replace(/[\[\]]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const toks = chordToks(line.replace(/[\[\]]/g, ' '));
   if (!toks.length) return false;
   let chords = 0;
   for (const t of toks) {
-    const base = t.replace(/\*+$/, '');
-    if (base && CHORD_RE.test(base)) chords++;
-    else if (!/^(\||\/|-|x\d+|\d+x|N\.?C\.?|%|\(|\)|\*+|\(\s*(?:stop|pause)\s*\)[.,]*)+$/i.test(t)) return false;
+    const base = unwrap(t).core;
+    if (CHORD_RE.test(base)) chords++;
+    else if (!FILLER_RE.test(t) && !FILLER_RE.test(base)) return false;      // "(x2)" is filler in brackets
   }
   return chords > 0;
 }
 
-const isChordTok = t => CHORD_RE.test(t) || /^N\.?C\.?$/i.test(t) || /^\*./.test(t);       // a chord, "N.C." or a [*annotation]
+const isChordTok = t => isChord(t) || /^N\.?C\.?$/i.test(t) || /^\*./.test(t);       // a chord, "N.C." or a [*annotation]
 function parseSong(name, text) {
   const raw = text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const song = { name, title: name.replace(/\.[^.]+$/, ''), artist: '', key: null, minor: false, lines: [] };
@@ -421,8 +438,8 @@ function parseSong(name, text) {
   if (!song.key) {                       // fall back: first chord in the song
     for (const l of song.lines) {
       let first = null;
-      if (l.t === 'chords') first = l.s.trim().split(/\s+/).map(t => t.replace(/\*+$/, '')).find(t => CHORD_RE.test(t));
-      else if (l.t === 'inline') { const s = l.segs.find(s => s.c); first = s && s.c; }
+      if (l.t === 'chords') first = chordToks(l.s).map(t => unwrap(t).core).find(t => CHORD_RE.test(t));
+      else if (l.t === 'inline') { const s = l.segs.find(s => s.c); first = s && unwrap(s.c).core; }
       else if (l.t === 'trail') { const mm = /\[([A-G][^\]]*)\]/.exec(l.cl); first = mm && mm[1]; }
       if (first && CHORD_RE.test(first)) { const m = CHORD_RE.exec(first); song.key = m[1] + m[2]; song.minor = /^m(?!aj)|^-/.test(m[3]); break; }
     }
@@ -458,12 +475,12 @@ const writtenKey = song => song.key + (song.minor ? 'm' : '');
 
 function transposeChordLine(s, sh, spell) {
   let out = '';
-  const re = /\S+/g; let m;
-  while ((m = re.exec(s))) {
-    const t = transposeChord(m[0], sh, spell);
+  let prev = '';
+  for (const m of s.matchAll(CHORD_TOK_RE)) {
+    const t = isBar(m[0]) ? m[0] : transposeChord(m[0], sh, spell);
     if (out.length < m.index) out += ' '.repeat(m.index - out.length);
-    else if (out.length && out[out.length - 1] !== ' ') out += ' ';
-    out += t;
+    else if (out.length && out[out.length - 1] !== ' ' && !isBar(m[0]) && (!isBar(prev) || s[m.index - 1] === ' ')) out += ' ';   // a bar line needs no gap
+    out += t; prev = m[0];
   }
   return out;
 }
@@ -595,7 +612,7 @@ function layoutSong(song, shiftN, o) {
     else if (l.t === 'note') { flushPend(); items.push({ k: 'note', s: l.s }); }
     else if (l.t === 'endsec') { flushPend(); items.push({ k: 'endsec' }); }
     else if (l.t === 'verb') { flushPend(); items.push({ k: 'unit', t: 'verb', s: l.s }); }
-    else if (l.t === 'trail') { flushPend(); items.push({ k: 'unit', t: 'trail', lead: l.lead, cl: l.cl.replace(/\[([^\]]*)\]/g, (m, c) => CHORD_RE.test(c) ? transposeChord(c, cs, spell) : m) }); }      // chords shown without the [ ] (they are only there so other apps can find them)
+    else if (l.t === 'trail') { flushPend(); items.push({ k: 'unit', t: 'trail', lead: l.lead, cl: l.cl.replace(/\[([^\]]*)\]/g, (m, c) => isChord(c) ? transposeChord(c, cs, spell) : m) }); }      // chords shown without the [ ] (they are only there so other apps can find them)
     else { items.push({ k: 'unit', t: 'inline', segs: l.segs.map(g => ({ c: g.c ? transposeChord(g.c, cs, spell) : '', l: g.l })) }); pend = null; }
   }
   flushPend();
@@ -1436,7 +1453,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v33 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v35 · 30 Nov';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
