@@ -49,9 +49,13 @@ Then open http://localhost:8765/index.html
 ## Installing on an iPad
 Serve the folder over HTTPS (e.g. GitHub Pages), open it in Safari, then Share → Add to Home Screen.
 
+An icon already on the Home Screen may keep its old picture. **Removing it can delete the songs saved in it**, so export a backup
+(Library → Backup) and check the file is in Files before removing and re-adding it, then import the backup.
+
 ## Files
 - `index.html` – the whole app (HTML, CSS, JS)
 - `preview.html` – the iPad-shaped preview used on a computer and inside ChordClean.app
 - `manifest.json`, `sw.js` – installable/offline support
+- `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` – the Home Screen icon
 - `vendor/` – QR code libraries (bundled so QR sharing works offline)
 - `samples/` – example song files for testing

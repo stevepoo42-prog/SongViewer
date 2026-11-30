@@ -24,7 +24,7 @@ It has a companion repo, **ChordClean** (cleans lyric documents; its Mac app hos
 - `index.html`: the whole app (HTML, CSS, JS), no build step or package manager. Sections are marked `/* ---------- Name ---------- */`.
 - `preview.html`: iPad-shaped frame used on a computer and inside ChordClean.app; sizes are in `DEVICES`.
 - `sw.js`: offline support. Network first, saved copy after 2.5 s or on failure.
-- `manifest.json`, `vendor/` (bundled QR libraries), `samples/`.
+- `manifest.json`, `vendor/` (bundled QR libraries), `samples/`, and the icon PNGs (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`).
 - A new file the app needs goes in `SHELL` in `sw.js` (and bump `CACHE`) **and** in the copy list in ChordClean's `build.sh`.
 
 ## Running
