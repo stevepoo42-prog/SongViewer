@@ -79,6 +79,12 @@ check('label then bracketed chords', shown('T\n\nOutro: [D], [D]\n', 2).map(s =>
 check('label then a chord in brackets', shown('T\n\nIntro [A]\n', 2), ['# Intro', 'B']);
 check('label then bar chords', shown('T\n\nIntro: |C |G |\n', 2), ['# Intro', '|D |A |']);
 
+check('lyric after a label: only the label is the heading', shown('T\n\nVerse: some invented words\n'), ['# Verse', 'some invented words']);
+check('lyric after a numbered label', shown('T\n\nChorus 2 (quiet): more made up words\n'), ['# Chorus 2 quiet', 'more made up words']);
+check('chords above a label line stay over their words', shown('T\n\n       C     G\nVerse: some invented words\n'), ['# Verse', 'C     G', 'some invented words']);
+check('chords inside a lyric after a label', shown('T\n\nChorus: [C]made [G]up\n'), ['# Chorus', '[C]made [G]up']);
+['Chorus: x2', 'Outro: fade out', 'Verse: (quietly)'].forEach(l => check('all heading: ' + l, app.isSection(l), true));
+
 /* ---------- title and artist ---------- */
 const head = text => { const s = parse(text); return [s.title, s.artist]; };
 check('first line is the title', head('My Own Tune\n\nC\nwords\n')[0], 'My Own Tune');
