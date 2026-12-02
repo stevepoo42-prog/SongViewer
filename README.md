@@ -12,7 +12,7 @@ ChordClean and **ChordPro** files.
 - **Reload latest version** replaces the saved copy only once the new files have all downloaded, so tapping it offline is harmless
 - **Edit title & artist** from the controls; the Mac app asks for them straight after Clean Clipboard. They are saved in the song as `{title:}` / `{artist:}`
 - **Export song to edit (rich text)** saves `Song - edit.rtf`. Change it in TextEdit, Pages or Word, keep the name, and add it back (a Finder copy, `Song - edit copy.rtf`, works too): it replaces that song and keeps its key, books and sets. Any other rich-text file added as a song is turned into plain text
-- **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white. In the Mac app, saving one song's PDF opens its StemFetch song folder when there is one
+- **Export song to PDF** from the controls, in the key you have set (sets and books have their own **PDF…** button in the Library); choose colour on white, the screen's colours on black, or black and white; in colour, lyrics take their section's colour as on screen. In the Mac app, saving one song's PDF opens its StemFetch song folder when there is one
 - Section colours (Intro, Verse, Chorus, Bridge, Solo, Outro); chords always yellow
 - Auto-fit to the screen, long lines wrap onto a ` - ` line, short lines can be joined; text size, spacing and the rest are remembered per song
 - **Song list** (☰ at the top right, or tap the bottom line): jump to any song in the set or book, or search every song for a request. After a song from outside the set, next carries on from where you left and previous goes back

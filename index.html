@@ -1646,7 +1646,7 @@ $('pull').addEventListener('click', openPanel);                       // tap nea
 });
 
 /* ---------- Version ---------- */
-const APP_VERSION = 'v44 · 30 Nov';   // bump on every commit
+const APP_VERSION = 'v45 · 2 Dec';   // bump on every commit
 $('ver').textContent = APP_VERSION;
 $('verInfo').textContent = 'Running ' + APP_VERSION + '. Reload fetches the newest files and keeps your songs and settings.';
 /* The saved copy is what opens the app without a network, so it is never deleted here: the service worker downloads the
@@ -1971,7 +1971,7 @@ const pdfInk = (hex, theme, op) => pdfRgb(hex) + ' ' + op + ' ' + pdfRgb(theme.f
 
 function pdfBlocks(rows, fs, maxCols, showCh) {               // rows from layoutSong -> blocks with a height, ready to place on a page
   const lead = fs * PDF.LEAD, blocks = [];
-  const group = (lines, cont) => blocks.push({ kind: 'group', lines, w: Math.max(0, ...lines.map(sg => sg.reduce((a, x) => a + x.t.length, 0))), h: lines.length * lead + fs * (cont ? 0.04 : 0.34), top: fs * (cont ? 0.04 : 0.34) });
+  const group = (lines, cont, sec) => blocks.push({ kind: 'group', sec, lines, w: Math.max(0, ...lines.map(sg => sg.reduce((a, x) => a + x.t.length, 0))), h: lines.length * lead + fs * (cont ? 0.04 : 0.34), top: fs * (cont ? 0.04 : 0.34) });
   for (const r of rows) {
     if (r.k === 'blank') { blocks.push({ kind: 'blank', blank: true, h: lead * 0.55 }); continue; }
     if (r.k === 'note') { blocks.push({ kind: 'note', h: fs * 1.25, text: pdfPlain(r.s) }); continue; }
@@ -1980,7 +1980,7 @@ function pdfBlocks(rows, fs, maxCols, showCh) {               // rows from layou
       let ch = '', ly = '';
       for (const g of r.lines[0].segs) { if (g.c && showCh) { const col = Math.max(ly.length, ch ? ch.length + 1 : 0); ch = ch.padEnd(col) + g.c; } ly += g.l; }
       wrapUnit({ t: 'lyric', c: ch || null, s: ly }, maxCols, showCh, true).forEach((w, i) => {
-        const lines = []; if (w.c && w.c.trim()) lines.push([{ t: pdfPlain(w.c), f: 'F2' }]); lines.push([{ t: pdfPlain(w.s), f: 'F1' }]); group(lines, r.cont || i > 0);
+        const lines = []; if (w.c && w.c.trim()) lines.push([{ t: pdfPlain(w.c), f: 'F2' }]); lines.push([{ t: pdfPlain(w.s), f: 'F1' }]); group(lines, r.cont || i > 0, r.sec);
       });
       continue;
     }
@@ -1990,7 +1990,7 @@ function pdfBlocks(rows, fs, maxCols, showCh) {               // rows from layou
       else if (ln.t === 'lyric') lines.push([{ t: pdfPlain(ln.s), f: 'F1' }]);
       else lines.push([{ t: pdfPlain(ln.s), f: 'F1' }].concat(ln.cl ? [{ t: pdfPlain(ln.cl), f: 'F2' }] : []));
     }
-    group(lines, r.cont);
+    group(lines, r.cont, r.sec);
   }
   while (blocks.length && blocks[blocks.length - 1].blank) blocks.pop();
   while (blocks.length && blocks[0].blank) blocks.shift();
@@ -2044,7 +2044,10 @@ function pdfSong(song, shiftN, opt, paper, capo) {                  // -> { page
       else if (b.kind === 'section') ops.push(pdfInk(theme[b.sec] || theme.section, theme, pdfOp('F3', fs * 0.92, x0, yt + fs * 0.55 + fs * 0.9, H, b.text)));
       else if (b.kind === 'group') b.lines.forEach((segs, k) => {
         let x = x0; const base = yt + b.top + k * lead + fs * 0.92;
-        segs.forEach(sg => { const op = pdfOp(sg.f, fs, x, base, H, sg.t); ops.push(sg.f === 'F2' ? pdfInk(theme.chord, theme, op) : op); x += PDF.CW * fs * sg.t.length; });
+        segs.forEach(sg => {                                  // as on screen: chords in the chord colour, lyrics in their section's colour
+          const op = pdfOp(sg.f, fs, x, base, H, sg.t), ink = sg.f === 'F2' ? theme.chord : theme[b.sec];
+          ops.push(ink ? pdfInk(ink, theme, op) : op); x += PDF.CW * fs * sg.t.length;
+        });
       });
     }
     return { ops };
